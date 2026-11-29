@@ -12,10 +12,13 @@ import {
   Play,
   Printer,
   Search,
+  ShieldAlert,
   ShieldCheck
 } from 'lucide-react';
 import { WipProductionBatch } from '../../../types';
 import { useErp } from '../../../context/ErpContext';
+import { validateTankLineCompatibility } from '../../../utils/bomExplosionEngine';
+import { resolveSkuBomNodes } from '../../../utils/recipeParser';
 import { formatIndonesianDate, SHIFTS_CONFIG, ShiftNumber } from '../../../utils/shifts';
 import { parseWipTimestamp } from '../../WipGanttChart';
 import { formatPauseDurationMs } from './utils';
@@ -59,6 +62,65 @@ export const WipConsumptionPanel: React.FC<WipConsumptionPanelProps> = ({
   const [consumeDeltaKg, setConsumeDeltaKg] = useState<string>('');
   const [consumeMode, setConsumeMode] = useState<'CONSUME' | 'TOPUP'>('CONSUME');
   const [consumeNotes, setConsumeNotes] = useState<string>('');
+  const [interlockRunKey, setInterlockRunKey] = useState<string>('ALL_ACTIVE');
+
+  const activeLineRuns = useMemo(() => {
+    const runs = state.activeSkuRuns || (state.activeSkuRun ? [state.activeSkuRun] : []);
+    const running = runs.filter(r => r.isRunning && r.skuId);
+    return running.length > 0 ? running : runs.filter(r => Boolean(r.skuId));
+  }, [state.activeSkuRuns, state.activeSkuRun]);
+
+  const activeBomMapByRunKey = useMemo(() => {
+    const map = new Map<string, { label: string; skuName: string; nodes: ReturnType<typeof resolveSkuBomNodes> }>();
+    for (const run of activeLineRuns) {
+      if (!run.skuId) continue;
+      const key = run.id || run.lineId || run.skuId;
+      map.set(key, {
+        label: run.lineName || run.lineId || 'Line Aktif',
+        skuName: run.skuName || run.skuId,
+        nodes: resolveSkuBomNodes(run.skuId, state.master)
+      });
+    }
+    return map;
+  }, [activeLineRuns, state.master]);
+
+  const checkTankAgainstActiveLines = (tankId: string) => {
+    if (!tankId || activeBomMapByRunKey.size === 0) return null;
+    const entries =
+      interlockRunKey !== 'ALL_ACTIVE' && activeBomMapByRunKey.has(interlockRunKey)
+        ? [activeBomMapByRunKey.get(interlockRunKey)!]
+        : Array.from(activeBomMapByRunKey.values());
+
+    if (entries.length === 0) return null;
+
+    const results = entries.map(entry => ({
+      entry,
+      compat: validateTankLineCompatibility(tankId, entry.nodes, {
+        tanks: state.master.tanks,
+        wips: state.master.wips
+      })
+    }));
+
+    const matched = results.find(r => r.compat.isCompatible);
+    if (matched) {
+      return {
+        isCompatible: true,
+        badgeLabel: 'SESUAI BOM LINE' as const,
+        lineLabel: matched.entry.label,
+        skuName: matched.entry.skuName,
+        message: matched.compat.message
+      };
+    }
+
+    const primary = results[0];
+    return {
+      isCompatible: false,
+      badgeLabel: 'PERINGATAN: SKU TIDAK COCOK' as const,
+      lineLabel: primary.entry.label,
+      skuName: primary.entry.skuName,
+      message: primary.compat.message
+    };
+  };
 
   const wipBatchesList = state.transactions.wipBatches || [];
   const allActiveBatches = useMemo(
@@ -317,9 +379,31 @@ export const WipConsumptionPanel: React.FC<WipConsumptionPanelProps> = ({
                 </p>
               </div>
             </div>
-            <span className="text-[11px] font-mono text-brand tabular-nums">
-              {state.master.tanks.length} Tangki Terdaftar
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              {activeLineRuns.length > 0 && (
+                <select
+                  value={interlockRunKey}
+                  onChange={e => setInterlockRunKey(e.target.value)}
+                  aria-label="Filter Interlock Line SKU Aktif"
+                  className="bg-elevated border border-border-strong rounded-lg px-2.5 py-1 text-[11px] font-semibold text-ink-primary"
+                >
+                  <option value="ALL_ACTIVE">
+                    Interlock: Semua Line Aktif ({activeLineRuns.length})
+                  </option>
+                  {activeLineRuns.map(run => {
+                    const key = run.id || run.lineId || run.skuId || '';
+                    return (
+                      <option key={key} value={key}>
+                        {run.lineName || run.lineId || 'Line'}: {run.skuName}
+                      </option>
+                    );
+                  })}
+                </select>
+              )}
+              <span className="text-[11px] font-mono text-brand tabular-nums">
+                {state.master.tanks.length} Tangki Terdaftar
+              </span>
+            </div>
           </div>
 
           {/* Live Tank Status Strip */}
@@ -327,10 +411,17 @@ export const WipConsumptionPanel: React.FC<WipConsumptionPanelProps> = ({
             {state.master.tanks.map(tank => {
               const fillPct = tank.capacityKg > 0 ? Math.min(100, (tank.currentLevelKg / tank.capacityKg) * 100) : 0;
               const assignedWip = state.master.wips.find(w => w.id === tank.assignedWipId);
+              const interlock = checkTankAgainstActiveLines(tank.id);
               return (
                 <div
                   key={tank.id}
-                  className="bg-canvas border border-border-subtle rounded-xl p-3 space-y-2"
+                  className={`bg-canvas border rounded-xl p-3 space-y-2 ${
+                    interlock
+                      ? interlock.isCompatible
+                        ? 'border-emerald-500/40'
+                        : 'border-rose-500/40'
+                      : 'border-border-subtle'
+                  }`}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-mono text-xs font-bold text-brand">{tank.code}</span>
@@ -344,6 +435,23 @@ export const WipConsumptionPanel: React.FC<WipConsumptionPanelProps> = ({
                       WIP: <strong className="text-ink-amber">{assignedWip?.name || 'Kosong / Siaga'}</strong>
                     </div>
                   </div>
+                  {interlock && (
+                    <div
+                      title={interlock.message}
+                      className={`px-2 py-1 rounded-lg border text-[10px] font-mono font-extrabold flex items-center gap-1.5 ${
+                        interlock.isCompatible
+                          ? 'bg-tint-emerald border-tint-emerald-border text-ink-emerald'
+                          : 'bg-tint-rose border-tint-rose-border text-ink-rose'
+                      }`}
+                    >
+                      {interlock.isCompatible ? (
+                        <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                      ) : (
+                        <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+                      )}
+                      <span className="truncate">{interlock.badgeLabel}</span>
+                    </div>
+                  )}
                   <div className="space-y-1">
                     <div className="w-full h-1.5 bg-elevated rounded-full overflow-hidden">
                       <div className="h-full bg-cyan-500 transition-all" style={{ width: `${fillPct}%` }} />
@@ -424,6 +532,30 @@ export const WipConsumptionPanel: React.FC<WipConsumptionPanelProps> = ({
                   Transfer WIP
                 </button>
               </div>
+              {(() => {
+                const checkId = destTankId || sourceTankId;
+                const interlock = checkId ? checkTankAgainstActiveLines(checkId) : null;
+                if (!interlock) return null;
+                return (
+                  <div
+                    className={`px-2.5 py-1.5 rounded-lg border text-[11px] flex items-center gap-2 ${
+                      interlock.isCompatible
+                        ? 'bg-tint-emerald border-tint-emerald-border text-ink-emerald'
+                        : 'bg-tint-rose border-tint-rose-border text-ink-rose'
+                    }`}
+                  >
+                    {interlock.isCompatible ? (
+                      <ShieldCheck className="w-4 h-4 shrink-0" />
+                    ) : (
+                      <ShieldAlert className="w-4 h-4 shrink-0" />
+                    )}
+                    <div className="min-w-0">
+                      <span className="font-mono font-extrabold mr-1.5">{interlock.badgeLabel}</span>
+                      <span className="opacity-90">{interlock.message}</span>
+                    </div>
+                  </div>
+                );
+              })()}
             </form>
 
             {/* Konsumsi / Top-Up WIP Tangki */}
@@ -496,6 +628,29 @@ export const WipConsumptionPanel: React.FC<WipConsumptionPanelProps> = ({
                   {consumeMode === 'CONSUME' ? 'Catat Konsumsi' : 'Catat Top-Up'}
                 </button>
               </div>
+              {(() => {
+                const interlock = consumeTankId ? checkTankAgainstActiveLines(consumeTankId) : null;
+                if (!interlock) return null;
+                return (
+                  <div
+                    className={`px-2.5 py-1.5 rounded-lg border text-[11px] flex items-center gap-2 ${
+                      interlock.isCompatible
+                        ? 'bg-tint-emerald border-tint-emerald-border text-ink-emerald'
+                        : 'bg-tint-rose border-tint-rose-border text-ink-rose'
+                    }`}
+                  >
+                    {interlock.isCompatible ? (
+                      <ShieldCheck className="w-4 h-4 shrink-0" />
+                    ) : (
+                      <ShieldAlert className="w-4 h-4 shrink-0" />
+                    )}
+                    <div className="min-w-0">
+                      <span className="font-mono font-extrabold mr-1.5">{interlock.badgeLabel}</span>
+                      <span className="opacity-90">{interlock.message}</span>
+                    </div>
+                  </div>
+                );
+              })()}
             </form>
           </div>
         </div>

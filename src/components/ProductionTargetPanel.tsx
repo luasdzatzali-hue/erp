@@ -56,7 +56,7 @@ import {
 } from '../utils/skuTankHelper';
 import { isWhatsAppEligibleSblCategory } from '../utils/whatsappReport';
 import { DashboardLineStatusSnapshot } from '../utils/firebaseSync';
-import { resolveEffectiveRole } from '../utils/roleAccess';
+import { isSkuActiveForFloor, resolveEffectiveRole } from '../utils/roleAccess';
 import {
   calculateLineShiftOee,
   calculateShiftAllLinesOee
@@ -170,6 +170,10 @@ export const ProductionTargetPanel: React.FC<ProductionTargetPanelProps> = ({
   const isManagement = effectiveRole.isManagement;
   const isAdmin = effectiveRole.isAdmin;
   const defaultOperator = state.currentSession?.name || 'Operator Line Produksi';
+  const activeFloorSkus = useMemo(
+    () => state.master.skus.filter(isSkuActiveForFloor),
+    [state.master.skus]
+  );
 
   // Live clock ticking every second (Kalender + Jam Aktual + Shift Produk)
   const [now, setNow] = useState<Date>(() => new Date());
@@ -361,7 +365,7 @@ export const ProductionTargetPanel: React.FC<ProductionTargetPanelProps> = ({
         return prev.filter(id => id !== lineId);
       }
       // Ensure draft plan exists for this line
-      const fallbackSku = state.master.skus[0];
+      const fallbackSku = activeFloorSkus[0];
       if (fallbackSku && !draftPlansByLine[lineId]) {
         setDraftPlansByLine(dp => ({
           ...dp,
@@ -386,7 +390,7 @@ export const ProductionTargetPanel: React.FC<ProductionTargetPanelProps> = ({
       setSelectedLineIds([]);
       return;
     }
-    const fallbackSku = state.master.skus[0];
+    const fallbackSku = activeFloorSkus[0];
     if (fallbackSku) {
       setDraftPlansByLine(prev => {
         const next = { ...prev };
@@ -418,7 +422,7 @@ export const ProductionTargetPanel: React.FC<ProductionTargetPanelProps> = ({
     setDraftPlansByLine(prev => ({
       ...prev,
       [lineId]: {
-        skuId: prev[lineId]?.skuId || state.master.skus[0]?.id || '',
+        skuId: prev[lineId]?.skuId || activeFloorSkus[0]?.id || '',
         plannedCartons: value
       }
     }));
@@ -445,8 +449,8 @@ export const ProductionTargetPanel: React.FC<ProductionTargetPanelProps> = ({
       showToast?.('Pilih minimal 1 Line Produksi terlebih dahulu.', true);
       return;
     }
-    if (state.master.skus.length === 0) {
-      showToast?.('Belum ada SKU di Master BOM. Tambahkan SKU terlebih dahulu.', true);
+    if (activeFloorSkus.length === 0) {
+      showToast?.('Belum ada SKU berstatus ACTIVE di Master BOM. Publish SKU menjadi ACTIVE terlebih dahulu.', true);
       return;
     }
 
@@ -461,8 +465,8 @@ export const ProductionTargetPanel: React.FC<ProductionTargetPanelProps> = ({
     for (const lineId of selectedLineIds) {
       const lineObj = productionLines.find(l => l.id === lineId);
       const draft = draftPlansByLine[lineId];
-      const skuId = draft?.skuId || state.master.skus[0]?.id || '';
-      const skuObj = state.master.skus.find(s => s.id === skuId);
+      const skuId = draft?.skuId || activeFloorSkus[0]?.id || '';
+      const skuObj = activeFloorSkus.find(s => s.id === skuId);
       const plannedCartons = parseInt(draft?.plannedCartons || '0', 10);
 
       if (!lineObj || !skuObj) {
@@ -940,10 +944,10 @@ export const ProductionTargetPanel: React.FC<ProductionTargetPanelProps> = ({
                   const lineObj = productionLines.find(l => l.id === lineId);
                   if (!lineObj) return null;
                   const draft = draftPlansByLine[lineId] || {
-                    skuId: state.master.skus[0]?.id || '',
-                    plannedCartons: String(getDefaultShiftPlanForSku(state.master.skus[0]?.id || ''))
+                    skuId: activeFloorSkus[0]?.id || '',
+                    plannedCartons: String(getDefaultShiftPlanForSku(activeFloorSkus[0]?.id || ''))
                   };
-                  const chosenSku = state.master.skus.find(s => s.id === draft.skuId);
+                  const chosenSku = activeFloorSkus.find(s => s.id === draft.skuId);
                   const wips = chosenSku ? getLinkedWipBreakdown(chosenSku.id) : [];
                   const multiHtCount = chosenSku ? getSkuWipsWithMultipleHoldingTanks(chosenSku.id, state).length : 0;
                   const fullShiftQty = (chosenSku?.targetHour || 500) * 8;
@@ -978,7 +982,7 @@ export const ProductionTargetPanel: React.FC<ProductionTargetPanelProps> = ({
                           onChange={(e) => handleUpdateDraftSku(lineId, e.target.value)}
                           className="w-full bg-canvas border border-border-strong rounded-lg px-2.5 py-2 text-xs font-semibold text-ink-primary focus:outline-none focus:border-accent-primary"
                         >
-                          {state.master.skus.map(s => (
+                          {activeFloorSkus.map(s => (
                             <option key={s.id} value={s.id}>
                               {s.name} ({s.code || 'SKU'}) · {s.targetHour} ktn/jam
                             </option>

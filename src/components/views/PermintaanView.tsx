@@ -44,6 +44,7 @@ import {
   WipRecipeItem
 } from '../../types';
 import { calculateStockBalances } from '../../utils/storage';
+import { isSkuActiveForFloor } from '../../utils/roleAccess';
 import { RequestSlipPdfModal } from '../RequestSlipPdfModal';
 import { getActiveWeeklyPlan } from '../../utils/weeklyPlanComparison';
 import {
@@ -1147,7 +1148,7 @@ export const PermintaanView: React.FC<PermintaanViewProps> = ({
               className="w-full bg-elevated border border-border-strong rounded-xl px-3 py-2 text-ink-primary focus:outline-none focus:border-accent-primary"
             >
               <option value="">-- Pilih SKU Produk --</option>
-              {state.master.skus.map(s => (
+              {state.master.skus.filter(isSkuActiveForFloor).map(s => (
                 <option key={s.id} value={s.id}>
                   {s.name} {s.isKite ? '⭐ (KITE Ekspor)' : '(Domestik)'} - {s.cartonWeightKg.toFixed(4)} kg/ktn
                 </option>

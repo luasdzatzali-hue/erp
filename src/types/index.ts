@@ -201,6 +201,64 @@ export interface ActiveSkuProductionRun {
 }
 
 
+export type BomNodeLevel = 'FG' | 'WIP_1' | 'WIP_2' | 'RAW_MATERIAL';
+export type BomNodeArea = 'CENTRAL_KITCHEN' | 'PRODUCTION_LINE';
+export type BomNodeUnit = 'kg' | 'batch' | 'pcs';
+export type BomLifecycleStatus = 'DRAFT' | 'ACTIVE' | 'ARCHIVED';
+
+export interface BomNodeInputSource {
+  sourceNodeId?: string;
+  sourceLevel: 'WIP_1' | 'WIP_2' | 'RAW_MATERIAL';
+  itemId?: string;
+  itemCode: string;
+  itemName: string;
+  tankId?: string;
+  quantityPerUnit: number;
+  unit: BomNodeUnit;
+}
+
+export interface BomRoutingNode {
+  nodeId: string;
+  parentNodeId: string | null;
+  level: BomNodeLevel;
+  itemId?: string;
+  itemCode: string;
+  itemName: string;
+  area: BomNodeArea;
+  machineId?: string;
+  machineName?: string;
+  idealCycleTimeSec?: number;
+  machineCapacityPerHour?: number;
+  changeoverMinutes?: number;
+  supplyTankIds: string[];
+  inputSources: BomNodeInputSource[];
+  quantityPerUnit: number;
+  unit: BomNodeUnit;
+  processLossPct: number;
+  varianceWarningPct?: number;
+  varianceCriticalPct?: number;
+  batchWeightKg?: number;
+  lineId?: string;
+  lineName?: string;
+  sequenceOrder?: number;
+  notes?: string;
+}
+
+export interface SkuBomRouting {
+  skuId: string;
+  skuCode: string;
+  skuName: string;
+  lineId?: string;
+  lineName?: string;
+  targetPerHour?: number;
+  bomStatus?: BomLifecycleStatus;
+  clonedFromSkuId?: string;
+  publishedAt?: string;
+  publishedBy?: string;
+  nodes: BomRoutingNode[];
+  updatedAt?: string;
+}
+
 export interface SKU {
   id: string;
   name: string;
@@ -208,6 +266,11 @@ export interface SKU {
   isKite: boolean; // Kemudahan Impor Tujuan Ekspor (KITE)
   targetHour: number; // Karton per jam
   cartonWeightKg: number; // kg per karton
+  bomStatus?: BomLifecycleStatus;
+  clonedFromSkuId?: string;
+  publishedAt?: string;
+  publishedBy?: string;
+  bomRoutingNodes?: BomRoutingNode[];
 }
 
 export interface SkuWip {
@@ -495,12 +558,25 @@ export interface CartonProductionLog {
   notes?: string;
 }
 
+export type TankAuditReasonCategory =
+  | 'WALL_RESIDUE'
+  | 'VALVE_LEAK_SPILL'
+  | 'SENSOR_DRIFT_DIPSTICK'
+  | 'QC_SCRAP_DRAIN'
+  | 'CARRYOVER_SURPLUS'
+  | 'PHYSICAL_OPNAME';
+
 export interface TankTransferLog {
   id: string;
   timestamp: string;
+  date?: string; // YYYY-MM-DD tanggal operasional audit/transaksi
+  shift?: ShiftNumber;
   tankId: string;
   tankCode: string;
   tankName: string;
+  tankType?: WipTankType;
+  lineId?: string;
+  lineName?: string;
   type: 'WIP_BATCH_INFLOW' | 'MANUAL_TOPUP' | 'CARTON_DEPLETION' | 'CALIBRATION';
   amountKg: number; // positif untuk penambahan, negatif untuk pengurangan
   previousLevelKg: number;
@@ -511,6 +587,9 @@ export interface TankTransferLog {
   skuName?: string;
   cartonsCount?: number;
   operatorName?: string;
+  incomingOperatorName?: string;
+  auditReasonCategory?: TankAuditReasonCategory;
+  handoverId?: string;
   notes?: string;
 }
 
@@ -587,6 +666,7 @@ export interface WorkspaceAccessConfig {
 export interface EffectiveRoleResolution {
   role: UserRole;
   isAdmin: boolean;
+  isSuperAdmin?: boolean;
   isCloudAdmin: boolean;
   isOfflinePinAdmin: boolean;
   isOperator: boolean;
@@ -728,6 +808,7 @@ export interface AppState {
     machines: ProductionMachine[];
     tanks: WipTank[];
     productionLines?: ProductionLine[];
+    bomRoutings?: SkuBomRouting[];
   };
   transactions: {
     requests: MaterialRequest[];
@@ -746,10 +827,19 @@ export interface AppState {
   activeSkuRun?: ActiveSkuProductionRun | null;
   activeSkuRuns?: ActiveSkuProductionRun[];
   lastShiftHandover?: {
+    id?: string;
     fromShift: ShiftNumber;
     toShift: ShiftNumber;
     timestamp: string;
     handedOverCount: number;
+    outgoingOperatorName?: string;
+    incomingOperatorName?: string;
+    totalAuditedTanks?: number;
+    netTankVarianceKg?: number;
+    totalSystemTankKg?: number;
+    totalPhysicalTankKg?: number;
+    checklistSummary?: string[];
+    notes?: string;
   } | null;
   tank: TankState;
   securityLogs?: SecurityAuditLog[];

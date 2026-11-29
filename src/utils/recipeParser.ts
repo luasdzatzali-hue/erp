@@ -1,4 +1,19 @@
-import { WipRecipe, WipRecipeItem, WIP, Material, MaterialType } from '../types';
+import {
+  AppState,
+  BomNodeInputSource,
+  BomRoutingNode,
+  Material,
+  MaterialType,
+  ProductionMachine,
+  SKU,
+  SkuBomRouting,
+  WIP,
+  WipMaterial,
+  WipRecipe,
+  WipRecipeItem,
+  WipTank
+} from '../types';
+import { getAllTanksForWip } from './skuTankHelper';
 
 export interface RecipeParseResult {
   valid: WipRecipe[];
@@ -385,3 +400,366 @@ export function parseRecipeFile(
 
   return { valid, errors };
 }
+
+export interface LegacyWipRecipeConversionParams {
+  wip: WIP;
+  recipe?: WipRecipe;
+  parentNodeId: string | null;
+  materials: Material[];
+  wipMats?: WipMaterial[];
+  machines?: ProductionMachine[];
+  tanks?: WipTank[];
+  wipQuantityPerParentUnit?: number;
+  processLossPct?: number;
+  nodePrefix?: string;
+}
+
+/**
+ * Mengonversi 1 entitas WIP + WipRecipe / WipMaterial format lama menjadi sub-pohon BomRoutingNode
+ * (node WIP Lv.2 area CENTRAL_KITCHEN + daftar anak RAW_MATERIAL).
+ * Tidak mengubah atau menghapus struktur resep lama.
+ */
+export function convertLegacyWipRecipeToRoutingNodes(
+  params: LegacyWipRecipeConversionParams
+): BomRoutingNode[] {
+  const {
+    wip,
+    recipe,
+    parentNodeId,
+    materials,
+    wipMats = [],
+    machines = [],
+    tanks = [],
+    wipQuantityPerParentUnit = 1,
+    processLossPct = 0,
+    nodePrefix = parentNodeId ? `${parentNodeId}__` : ''
+  } = params;
+
+  const matById = new Map(materials.map(m => [m.id, m]));
+  const machineById = new Map(machines.map(m => [m.id, m]));
+  const assignedMachineId =
+    wip.assignedMachineId ||
+    (Array.isArray(wip.assignedMachineIds) ? wip.assignedMachineIds[0] : undefined);
+  const ckMachine = assignedMachineId ? machineById.get(assignedMachineId) : undefined;
+  const linkedTanks = getAllTanksForWip(wip, tanks);
+  const supplyTankIds = linkedTanks.map(t => t.id);
+
+  // Collect raw material items per 1 batch WIP (prefer active recipe, fallback to wipMats)
+  const rawMaterialLines: Array<{
+    materialId: string;
+    itemCode: string;
+    itemName: string;
+    kgPerBatch: number;
+  }> = [];
+
+  if (recipe && Array.isArray(recipe.items) && recipe.items.length > 0) {
+    for (const item of recipe.items) {
+      const mat = matById.get(item.materialId);
+      const kgPerBatch = item.amountKg > 0 ? item.amountKg : item.unit === 'gr' ? item.amount / 1000 : item.amount;
+      if (kgPerBatch > 0) {
+        rawMaterialLines.push({
+          materialId: item.materialId,
+          itemCode: mat?.code || item.materialCode || item.materialId,
+          itemName: mat?.name || item.materialName || item.materialId,
+          kgPerBatch
+        });
+      }
+    }
+  } else {
+    const matchingWipMats = wipMats.filter(
+      wm => wm.wipId === wip.id && (!recipe || !wm.recipeId || wm.recipeId === recipe.id)
+    );
+    for (const wm of matchingWipMats) {
+      const mat = matById.get(wm.materialId);
+      const kgPerBatch = Number(wm.materialKgPerBatch) || 0;
+      if (kgPerBatch > 0) {
+        rawMaterialLines.push({
+          materialId: wm.materialId,
+          itemCode: mat?.code || wm.materialId,
+          itemName: mat?.name || wm.materialId,
+          kgPerBatch
+        });
+      }
+    }
+  }
+
+  const recipeTotalKg = rawMaterialLines.reduce((s, r) => s + r.kgPerBatch, 0);
+  const effectiveBatchWeightKg =
+    wip.batchWeightKg > 0
+      ? wip.batchWeightKg
+      : recipe?.totalWeightKg && recipe.totalWeightKg > 0
+      ? recipe.totalWeightKg
+      : recipeTotalKg > 0
+      ? recipeTotalKg
+      : 100;
+
+  const wip2NodeId = `${nodePrefix}wip2_${wip.id}`;
+  const rawNodes: BomRoutingNode[] = [];
+  const wip2InputSources: BomNodeInputSource[] = [];
+
+  rawMaterialLines.forEach((rm, idx) => {
+    const rawNodeId = `${wip2NodeId}__mat_${rm.materialId}_${idx}`;
+    const kgRawPerKgWip =
+      effectiveBatchWeightKg > 0
+        ? Math.round((rm.kgPerBatch / effectiveBatchWeightKg) * 1_000_000) / 1_000_000
+        : 0;
+
+    wip2InputSources.push({
+      sourceNodeId: rawNodeId,
+      sourceLevel: 'RAW_MATERIAL',
+      itemId: rm.materialId,
+      itemCode: rm.itemCode,
+      itemName: rm.itemName,
+      quantityPerUnit: kgRawPerKgWip,
+      unit: 'kg'
+    });
+
+    rawNodes.push({
+      nodeId: rawNodeId,
+      parentNodeId: wip2NodeId,
+      level: 'RAW_MATERIAL',
+      itemId: rm.materialId,
+      itemCode: rm.itemCode,
+      itemName: rm.itemName,
+      area: 'CENTRAL_KITCHEN',
+      supplyTankIds: [],
+      inputSources: [],
+      quantityPerUnit: kgRawPerKgWip,
+      unit: 'kg',
+      processLossPct: 0,
+      sequenceOrder: idx + 1
+    });
+  });
+
+  const wip2Node: BomRoutingNode = {
+    nodeId: wip2NodeId,
+    parentNodeId,
+    level: 'WIP_2',
+    itemId: wip.id,
+    itemCode: wip.code || wip.id,
+    itemName: wip.name,
+    area: 'CENTRAL_KITCHEN',
+    machineId: ckMachine?.id || assignedMachineId,
+    machineName: ckMachine?.name,
+    machineCapacityPerHour:
+      ckMachine && ckMachine.capacityKgPerHour > 0 ? ckMachine.capacityKgPerHour : undefined,
+    idealCycleTimeSec:
+      ckMachine && ckMachine.capacityKgPerHour > 0
+        ? Math.round((3600 / ckMachine.capacityKgPerHour) * 100) / 100
+        : undefined,
+    supplyTankIds,
+    inputSources: wip2InputSources,
+    quantityPerUnit: wipQuantityPerParentUnit,
+    unit: 'kg',
+    processLossPct,
+    batchWeightKg: effectiveBatchWeightKg,
+    sequenceOrder: 1
+  };
+
+  return [wip2Node, ...rawNodes];
+}
+
+/**
+ * Memastikan seluruh properti opsional pada array BomRoutingNode lama/baru terisi valid.
+ */
+export function normalizeBomRoutingNodes(nodes: BomRoutingNode[]): BomRoutingNode[] {
+  return nodes.map(n => ({
+    ...n,
+    parentNodeId: n.parentNodeId ?? null,
+    supplyTankIds: Array.isArray(n.supplyTankIds) ? n.supplyTankIds.filter(Boolean) : [],
+    inputSources: Array.isArray(n.inputSources) ? n.inputSources : [],
+    quantityPerUnit: Number.isFinite(Number(n.quantityPerUnit)) ? Number(n.quantityPerUnit) : 0,
+    processLossPct: Number.isFinite(Number(n.processLossPct)) ? Math.max(0, Number(n.processLossPct)) : 0,
+    changeoverMinutes:
+      n.changeoverMinutes !== undefined && Number.isFinite(Number(n.changeoverMinutes))
+        ? Math.max(0, Number(n.changeoverMinutes))
+        : undefined,
+    varianceWarningPct:
+      n.varianceWarningPct !== undefined && Number.isFinite(Number(n.varianceWarningPct))
+        ? Math.max(0, Number(n.varianceWarningPct))
+        : undefined,
+    varianceCriticalPct:
+      n.varianceCriticalPct !== undefined && Number.isFinite(Number(n.varianceCriticalPct))
+        ? Math.max(0, Number(n.varianceCriticalPct))
+        : undefined,
+    notes: typeof n.notes === 'string' && n.notes.trim() ? n.notes.trim() : undefined
+  }));
+}
+
+/**
+ * Adapter/Migrator otomatis dari data BOM format lama (SKU + SkuWip + WIP + WipRecipe/WipMaterial + Tanks + Machines)
+ * ke struktur pohon multi-level BomRoutingNode (FG -> WIP_1 -> WIP_2 -> RAW_MATERIAL).
+ * Jika SKU sudah memiliki bomRoutingNodes tersimpan, data tersebut dipertahankan.
+ */
+export function migrateLegacySkuBomToRoutingNodes(
+  sku: SKU,
+  master: Pick<
+    AppState['master'],
+    'wips' | 'skuWips' | 'wipMats' | 'recipes' | 'materials' | 'machines' | 'tanks' | 'productionLines'
+  >
+): BomRoutingNode[] {
+  if (Array.isArray(sku.bomRoutingNodes) && sku.bomRoutingNodes.length > 0) {
+    return normalizeBomRoutingNodes(sku.bomRoutingNodes);
+  }
+
+  const fgNodeId = `node_fg_${sku.id}`;
+  const skuCapacity = sku.targetHour > 0 ? sku.targetHour : undefined;
+  const fgCycleSec =
+    skuCapacity && skuCapacity > 0 ? Math.round((3600 / skuCapacity) * 100) / 100 : undefined;
+
+  const linkedSkuWips = (master.skuWips || []).filter(sw => sw.skuId === sku.id);
+  const wipById = new Map((master.wips || []).map(w => [w.id, w]));
+  const recipes = master.recipes || [];
+
+  const fgInputSources: BomNodeInputSource[] = [];
+  const childTreeNodes: BomRoutingNode[] = [];
+
+  linkedSkuWips.forEach((sw, swIdx) => {
+    const wip = wipById.get(sw.wipId);
+    if (!wip) return;
+
+    const wipRecipes = recipes.filter(r => r.wipId === wip.id);
+    const defaultRecipe = wipRecipes.find(r => r.isDefault) || wipRecipes[0];
+    const linkedTanks = getAllTanksForWip(wip, master.tanks || []);
+    const tankIds = linkedTanks.map(t => t.id);
+
+    const wip1NodeId = `node_wip1_${sku.id}_${wip.id}_${swIdx}`;
+    const wip2SubNodes = convertLegacyWipRecipeToRoutingNodes({
+      wip,
+      recipe: defaultRecipe,
+      parentNodeId: wip1NodeId,
+      materials: master.materials || [],
+      wipMats: master.wipMats || [],
+      machines: master.machines || [],
+      tanks: master.tanks || [],
+      wipQuantityPerParentUnit: 1,
+      processLossPct: 0,
+      nodePrefix: `node_${sku.id}_sw${swIdx}_`
+    });
+    const wip2Root = wip2SubNodes[0];
+
+    const wip1Node: BomRoutingNode = {
+      nodeId: wip1NodeId,
+      parentNodeId: fgNodeId,
+      level: 'WIP_1',
+      itemId: wip.id,
+      itemCode: `${wip.code || wip.id}-L1`,
+      itemName: `Proses Line: ${wip.name}`,
+      area: 'PRODUCTION_LINE',
+      supplyTankIds: tankIds,
+      inputSources: wip2Root
+        ? [
+            {
+              sourceNodeId: wip2Root.nodeId,
+              sourceLevel: 'WIP_2',
+              itemId: wip.id,
+              itemCode: wip.code || wip.id,
+              itemName: wip.name,
+              tankId: tankIds[0],
+              quantityPerUnit: 1,
+              unit: 'kg'
+            }
+          ]
+        : [],
+      quantityPerUnit: Math.max(0, Number(sw.kgWipPerCartonSku) || 0),
+      unit: 'kg',
+      processLossPct: 0,
+      sequenceOrder: swIdx + 1
+    };
+
+    fgInputSources.push({
+      sourceNodeId: wip1NodeId,
+      sourceLevel: 'WIP_1',
+      itemId: wip.id,
+      itemCode: wip1Node.itemCode,
+      itemName: wip1Node.itemName,
+      tankId: tankIds[0],
+      quantityPerUnit: Math.max(0, Number(sw.kgWipPerCartonSku) || 0),
+      unit: 'kg'
+    });
+
+    childTreeNodes.push(wip1Node, ...wip2SubNodes);
+  });
+
+  const fgNode: BomRoutingNode = {
+    nodeId: fgNodeId,
+    parentNodeId: null,
+    level: 'FG',
+    itemId: sku.id,
+    itemCode: sku.code || sku.id,
+    itemName: sku.name,
+    area: 'PRODUCTION_LINE',
+    machineCapacityPerHour: skuCapacity,
+    idealCycleTimeSec: fgCycleSec,
+    supplyTankIds: [],
+    inputSources: fgInputSources,
+    quantityPerUnit: 1,
+    unit: 'pcs',
+    processLossPct: 0,
+    sequenceOrder: 1
+  };
+
+  return [fgNode, ...childTreeNodes];
+}
+
+/**
+ * Mengonversi seluruh Master BOM lama pada AppState['master'] menjadi daftar SkuBomRouting
+ * tanpa mengubah data sumber (skus, skuWips, wipMats, recipes) yang sudah tersimpan di Firestore/localStorage.
+ */
+export function migrateLegacyMasterToBomRoutings(
+  master: Pick<
+    AppState['master'],
+    'skus' | 'wips' | 'skuWips' | 'wipMats' | 'recipes' | 'materials' | 'machines' | 'tanks' | 'productionLines' | 'bomRoutings'
+  >
+): SkuBomRouting[] {
+  const existingMap = new Map((master.bomRoutings || []).map(r => [r.skuId, r]));
+
+  return (master.skus || []).map(sku => {
+    const existing = existingMap.get(sku.id);
+    if (existing && Array.isArray(existing.nodes) && existing.nodes.length > 0) {
+      return {
+        ...existing,
+        bomStatus: sku.bomStatus || existing.bomStatus || 'ACTIVE',
+        clonedFromSkuId: sku.clonedFromSkuId ?? existing.clonedFromSkuId,
+        publishedAt: sku.publishedAt ?? existing.publishedAt,
+        publishedBy: sku.publishedBy ?? existing.publishedBy,
+        nodes: normalizeBomRoutingNodes(existing.nodes)
+      };
+    }
+
+    return {
+      skuId: sku.id,
+      skuCode: sku.code || sku.id,
+      skuName: sku.name,
+      targetPerHour: sku.targetHour,
+      bomStatus: sku.bomStatus || 'ACTIVE',
+      clonedFromSkuId: sku.clonedFromSkuId,
+      publishedAt: sku.publishedAt,
+      publishedBy: sku.publishedBy,
+      nodes: migrateLegacySkuBomToRoutingNodes(sku, master)
+    };
+  });
+}
+
+/**
+ * Mengambil BomRoutingNode untuk satu SKU: mengutamakan master.bomRoutings / sku.bomRoutingNodes
+ * dan melakukan migrasi otomatis dari struktur BOM legacy jika routing eksplisit belum disimpan.
+ */
+export function resolveSkuBomNodes(
+  skuId: string | undefined,
+  master: Pick<
+    AppState['master'],
+    'skus' | 'wips' | 'skuWips' | 'wipMats' | 'recipes' | 'materials' | 'machines' | 'tanks' | 'productionLines' | 'bomRoutings'
+  >
+): BomRoutingNode[] {
+  if (!skuId) return [];
+  const fromRoutingMap = (master.bomRoutings || []).find(r => r.skuId === skuId);
+  if (fromRoutingMap && Array.isArray(fromRoutingMap.nodes) && fromRoutingMap.nodes.length > 0) {
+    return normalizeBomRoutingNodes(fromRoutingMap.nodes);
+  }
+  const skuObj = (master.skus || []).find(s => s.id === skuId);
+  if (!skuObj) return [];
+  return migrateLegacySkuBomToRoutingNodes(skuObj, master);
+}
+
+

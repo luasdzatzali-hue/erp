@@ -12,6 +12,7 @@ import {
   calculateSkuShiftOee,
   calculateShiftAllLinesOee,
   calculateMultiShiftOee,
+  summarizeShiftTankAuditVariance,
   IiotTelemetryEventDoc
 } from '../oeeEngine';
 import { reconcileMaterialBomVariance } from '../productionReconcile';
@@ -810,4 +811,127 @@ describe('Unified OEE Engine (src/utils/oeeEngine.ts)', () => {
     // 6000 cartons at 600/hr = 600 min ideal operating / (2 * 480 min) = 62.5%
     expect(line1AllShifts.performance).toBe(62.5);
   });
+
+  it('summarizes physical tank audit variance and isolates shrinkage to matching shift/date/line in Reduced Yield', () => {
+    const state = makeBaseState();
+    state.master.productionLines = [
+      ...(state.master.productionLines || []),
+      {
+        id: 'line-2',
+        code: 'L2',
+        name: 'Line 2',
+        isActive: true
+      }
+    ];
+    state.master.tanks.push({
+      id: 'ht-2',
+      code: 'HT-02',
+      name: 'Holding Tank Cream 2',
+      type: 'HOLDING_TANK',
+      capacityKg: 500,
+      currentLevelKg: 200,
+      assignedWipId: 'wip-cream',
+      assignedLineIds: ['line-2'],
+      status: 'ACTIVE'
+    });
+
+    const dateStr = '2026-11-28';
+    state.transactions.cartonProductions = [
+      {
+        id: 'cp-audit-l1',
+        timestamp: `${dateStr}T10:00:00.000Z`,
+        lineId: 'line-1',
+        lineName: 'Line 1',
+        skuId: 'sku-wafer-1',
+        skuCode: 'SKU-WF-01',
+        skuName: 'Wafer Choco 250g',
+        shift: 1,
+        cartonsProduced: 1000,
+        tankDeductions: []
+      }
+    ];
+
+    state.transactions.tankLogs = [
+      {
+        id: 'tl-shrink-l1-s1',
+        timestamp: `${dateStr}T14:50:00.000Z`,
+        date: dateStr,
+        shift: 1,
+        tankId: 'ht-1',
+        tankCode: 'HT-01',
+        tankName: 'Holding Tank Cream 1',
+        lineId: 'line-1',
+        lineName: 'Line 1',
+        type: 'CALIBRATION',
+        amountKg: -10,
+        previousLevelKg: 250,
+        newLevelKg: 240,
+        wipId: 'wip-cream',
+        auditReasonCategory: 'WALL_RESIDUE'
+      },
+      {
+        id: 'tl-surplus-l1-s1',
+        timestamp: `${dateStr}T14:52:00.000Z`,
+        date: dateStr,
+        shift: 1,
+        tankId: 'ht-1',
+        tankCode: 'HT-01',
+        tankName: 'Holding Tank Cream 1',
+        lineId: 'line-1',
+        lineName: 'Line 1',
+        type: 'CALIBRATION',
+        amountKg: 4,
+        previousLevelKg: 240,
+        newLevelKg: 244,
+        wipId: 'wip-cream',
+        auditReasonCategory: 'CARRYOVER_SURPLUS'
+      },
+      {
+        id: 'tl-shrink-l2-s2',
+        timestamp: `${dateStr}T22:50:00.000Z`,
+        date: dateStr,
+        shift: 2,
+        tankId: 'ht-2',
+        tankCode: 'HT-02',
+        tankName: 'Holding Tank Cream 2',
+        lineId: 'line-2',
+        lineName: 'Line 2',
+        type: 'CALIBRATION',
+        amountKg: -25,
+        previousLevelKg: 200,
+        newLevelKg: 175,
+        wipId: 'wip-cream',
+        auditReasonCategory: 'QC_SCRAP_DRAIN'
+      }
+    ];
+
+    const summaryL1S1 = summarizeShiftTankAuditVariance(state, dateStr, 1, 'line-1');
+    expect(summaryL1S1.auditCount).toBe(2);
+    expect(summaryL1S1.auditedTankCount).toBe(1);
+    expect(summaryL1S1.totalShrinkageKg).toBe(10);
+    expect(summaryL1S1.totalSurplusKg).toBe(4);
+    expect(summaryL1S1.netVarianceKg).toBe(-6);
+
+    const oeeL1S1 = calculateLineShiftOee({
+      state,
+      lineId: 'line-1',
+      dateStr,
+      shift: 1
+    });
+    // Only -10 kg shrinkage enters Reduced Yield (10 kg / 0.5 kg/carton = 20 equiv cartons out of 1000 = 98%)
+    expect(oeeL1S1.qualityDetail.reducedYieldLossKg).toBe(10);
+    expect(oeeL1S1.qualityDetail.reducedYieldEquivalentCartons).toBe(20);
+    expect(oeeL1S1.quality).toBe(98);
+
+    // Multi-shift activity detection recognizes Shift 2 solely from tank CALIBRATION log
+    const multiShift = calculateMultiShiftOee({
+      state,
+      dateStr,
+      shiftScope: 'ALL',
+      activeShiftFallback: 1,
+      lineId: 'ALL'
+    });
+    expect(multiShift.activeShiftCount).toBe(2);
+  });
 });
+

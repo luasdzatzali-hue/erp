@@ -1,13 +1,16 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import {
+  Archive,
   ArrowRight,
   Building,
   ChevronDown,
   ChevronRight,
+  Copy,
   Cpu,
   Cylinder,
   Database,
+  Download,
   Edit3,
   Eye,
   EyeOff,
@@ -17,10 +20,12 @@ import {
   Layers,
   Lock,
   Plus,
+  Rocket,
   RotateCw,
   Scale,
   Search,
   Settings,
+  ShieldAlert,
   Sparkles,
   Trash2,
   Unlink,
@@ -31,6 +36,7 @@ import {
   X
 } from 'lucide-react';
 import { BomActionPopupModal, BomPopupAction, BomPopupContext } from '../BomActionPopupModal';
+import { VisualBomRoutingPanel } from './bom/VisualBomRoutingPanel';
 import { MaterialImportModal } from '../MaterialImportModal';
 import { MachineImportModal } from '../MachineImportModal';
 import { TankImportModal } from '../TankImportModal';
@@ -40,9 +46,15 @@ import { validatePasswordStrength } from '../../utils/security';
 import { RecipeImportModal } from '../RecipeImportModal';
 import { SkuImportModal } from '../SkuImportModal';
 import { SkuWipImportModal } from '../SkuWipImportModal';
-import { resolveEffectiveRole } from '../../utils/roleAccess';
+import {
+  exportMultiLevelBomRoutingToCsv,
+  MultiLevelBomSkuDraft
+} from '../../utils/bomCsvHelper';
+import { isSuperAdminUser, resolveEffectiveRole } from '../../utils/roleAccess';
 import {
   AppState,
+  BomLifecycleStatus,
+  BomRoutingNode,
   ChangeoverType,
   MachineChangeoverChecklist,
   MachineChangeoverRecord,
@@ -53,6 +65,7 @@ import {
   RegisteredManagement,
   RegisteredOperator,
   SKU,
+  SkuBomRouting,
   SkuWip,
   WIP,
   WipMaterial,
@@ -73,6 +86,26 @@ interface MasterBOMViewProps {
   onAddSku: (sku: Omit<SKU, 'id'>) => void;
   onUpdateSku?: (skuId: string, updates: Partial<SKU>) => void;
   onDeleteSku: (id: string) => void;
+  onSaveSkuBomRouting?: (skuId: string, nodes: BomRoutingNode[], reasonNote?: string) => void;
+  onCloneSkuBom?: (
+    sourceSkuId: string,
+    params: {
+      newCode: string;
+      newName: string;
+      initialStatus?: BomLifecycleStatus;
+      reasonNote?: string;
+    }
+  ) => void;
+  onUpdateSkuBomStatus?: (
+    skuId: string,
+    nextStatus: BomLifecycleStatus,
+    reasonNote?: string
+  ) => void;
+  onImportBomRoutings?: (
+    routings: SkuBomRouting[],
+    mode: 'replace' | 'append',
+    skuDrafts?: MultiLevelBomSkuDraft[]
+  ) => void;
   onImportSkus?: (skus: SKU[], mode: 'replace' | 'append') => void;
   onAddSkuWip: (sw: Omit<SkuWip, 'id'>) => void;
   onDeleteSkuWip: (id: string) => void;
@@ -141,6 +174,10 @@ export const MasterBOMView: React.FC<MasterBOMViewProps> = ({
   onAddSku,
   onUpdateSku,
   onDeleteSku,
+  onSaveSkuBomRouting,
+  onCloneSkuBom,
+  onUpdateSkuBomStatus,
+  onImportBomRoutings,
   onImportSkus,
   onAddSkuWip,
   onDeleteSkuWip,
@@ -180,6 +217,12 @@ export const MasterBOMView: React.FC<MasterBOMViewProps> = ({
 }) => {
   const effectiveRole = resolveEffectiveRole(state);
   const isAdmin = effectiveRole.isAdmin;
+  const isSuperAdmin = isSuperAdminUser(state, effectiveRole);
+  const canViewMasterBom =
+    isAdmin ||
+    effectiveRole.role === 'SUPERVISOR' ||
+    effectiveRole.role === 'UNIT_HEAD' ||
+    effectiveRole.isManagement;
 
   // Main Canvas Tabs
   const [activeTab, setActiveTab] = useState<MasterMainTab>('BOM_TREE');
@@ -190,19 +233,89 @@ export const MasterBOMView: React.FC<MasterBOMViewProps> = ({
   const [bomPopupAction, setBomPopupAction] = useState<BomPopupAction>('LAUNCHER');
   const [bomPopupContext, setBomPopupContext] = useState<BomPopupContext | undefined>(undefined);
 
-  const openBomPopup = useCallback((action: BomPopupAction = 'LAUNCHER', context?: BomPopupContext) => {
-    setBomPopupAction(action);
-    setBomPopupContext(context);
-    setBomPopupOpen(true);
-  }, []);
+  const openBomPopup = useCallback(
+    (action: BomPopupAction = 'LAUNCHER', context?: BomPopupContext) => {
+      if (!isSuperAdmin) {
+        showToast('Mode Read-Only: Hanya Super Admin yang dapat mengubah konfigurasi Master BOM.', true);
+        return;
+      }
+      setBomPopupAction(action);
+      setBomPopupContext(context);
+      setBomPopupOpen(true);
+    },
+    [isSuperAdmin, showToast]
+  );
 
   // Import Modals
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [isMachineImportOpen, setIsMachineImportOpen] = useState(false);
   const [isTankImportOpen, setIsTankImportOpen] = useState(false);
   const [isRecipeImportOpen, setIsRecipeImportOpen] = useState(false);
+  const [recipeImportKind, setRecipeImportKind] = useState<'RECIPE' | 'ROUTING_BOM'>('RECIPE');
   const [isSkuImportOpen, setIsSkuImportOpen] = useState(false);
   const [isSkuWipImportOpen, setIsSkuWipImportOpen] = useState(false);
+
+  // Clone SKU BOM Modal State
+  const [cloneSourceSku, setCloneSourceSku] = useState<SKU | null>(null);
+  const [cloneCode, setCloneCode] = useState('');
+  const [cloneName, setCloneName] = useState('');
+  const [cloneStatus, setCloneStatus] = useState<BomLifecycleStatus>('DRAFT');
+  const [cloneReason, setCloneReason] = useState('');
+
+  const openCloneModal = useCallback(
+    (sku: SKU) => {
+      if (!isSuperAdmin) {
+        showToast('Mode Read-Only: Hanya Super Admin yang dapat menduplikasi SKU BOM.', true);
+        return;
+      }
+      setCloneSourceSku(sku);
+      setCloneCode(`${sku.code || 'SKU'}-V2`);
+      setCloneName(`${sku.name} (Varian Baru)`);
+      setCloneStatus('DRAFT');
+      setCloneReason(`Duplikasi struktur BOM & routing dari ${sku.code || sku.name}`);
+    },
+    [isSuperAdmin, showToast]
+  );
+
+  const handleConfirmCloneSku = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!cloneSourceSku || !onCloneSkuBom) return;
+    if (!cloneCode.trim() || !cloneName.trim()) {
+      showToast('Kode dan Nama SKU baru wajib diisi.', true);
+      return;
+    }
+    onCloneSkuBom(cloneSourceSku.id, {
+      newCode: cloneCode.trim(),
+      newName: cloneName.trim(),
+      initialStatus: cloneStatus,
+      reasonNote: cloneReason.trim() || undefined
+    });
+    setCloneSourceSku(null);
+  };
+
+  const handleExportBomRoutingCsv = useCallback(() => {
+    const visibleSkus = isSuperAdmin
+      ? state.master.skus
+      : state.master.skus.filter(s => (s.bomStatus || 'ACTIVE') !== 'DRAFT');
+    if (visibleSkus.length === 0) {
+      showToast('Tidak ada data SKU BOM untuk diekspor.', true);
+      return;
+    }
+    const csvContent = exportMultiLevelBomRoutingToCsv({
+      skus: visibleSkus,
+      master: state.master
+    });
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `master_bom_routing_${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    showToast(`Export CSV Routing BOM (${visibleSkus.length} SKU) berhasil diunduh.`);
+  }, [isSuperAdmin, state.master, showToast]);
 
   // Machine changeover modals
   const [changeoverModalMachine, setChangeoverModalMachine] = useState<ProductionMachine | null>(null);
@@ -212,8 +325,11 @@ export const MasterBOMView: React.FC<MasterBOMViewProps> = ({
   const [equipmentSearch, setEquipmentSearch] = useState('');
 
   // Tab 1: Struktur SKU & BOM Tree filters & expand state
+  const [bomSubView, setBomSubView] = useState<'TABLE' | 'VISUAL_ROUTING'>('TABLE');
+  const [simExplosionTrigger, setSimExplosionTrigger] = useState(0);
   const [treeSearch, setTreeSearch] = useState('');
   const [treeCategory, setTreeCategory] = useState<'ALL' | 'DOM' | 'KITE'>('ALL');
+  const [treeBomStatusFilter, setTreeBomStatusFilter] = useState<'ALL' | BomLifecycleStatus>('ALL');
   const [expandedSkuIds, setExpandedSkuIds] = useState<Record<string, boolean>>({});
 
   // Tab 2: Resep Formulasi WIP state
@@ -289,9 +405,9 @@ export const MasterBOMView: React.FC<MasterBOMViewProps> = ({
   const [newAdminPin, setNewAdminPin] = useState('');
   const [confirmAdminPin, setConfirmAdminPin] = useState('');
 
-  // Keyboard shortcuts: Ctrl+K and '/' inside MasterBOMView
+  // Keyboard shortcuts: Ctrl+K and '/' inside MasterBOMView (Super Admin only)
   useEffect(() => {
-    if (!isAdmin) return;
+    if (!isSuperAdmin) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       const isTyping =
@@ -317,23 +433,25 @@ export const MasterBOMView: React.FC<MasterBOMViewProps> = ({
     };
     window.addEventListener('keydown', handleKeyDown, true);
     return () => window.removeEventListener('keydown', handleKeyDown, true);
-  }, [isAdmin, bomPopupOpen, openBomPopup]);
+  }, [isSuperAdmin, bomPopupOpen, openBomPopup]);
 
   const handleOpenImportModalByKey = useCallback(
     (target: 'MATERIAL' | 'SKU' | 'SKU_WIP' | 'RECIPE' | 'MACHINE' | 'TANK') => {
-      if (!isAdmin) {
-        onOpenAdminModal();
-        showToast('Otorisasi Administrator diperlukan untuk impor data master', true);
+      if (!isSuperAdmin) {
+        if (!isAdmin) onOpenAdminModal();
+        showToast('Otorisasi Super Admin diperlukan untuk impor data master BOM', true);
         return;
       }
       if (target === 'MATERIAL') setIsImportModalOpen(true);
       else if (target === 'SKU') setIsSkuImportOpen(true);
       else if (target === 'SKU_WIP') setIsSkuWipImportOpen(true);
-      else if (target === 'RECIPE') setIsRecipeImportOpen(true);
-      else if (target === 'MACHINE') setIsMachineImportOpen(true);
+      else if (target === 'RECIPE') {
+        setRecipeImportKind('RECIPE');
+        setIsRecipeImportOpen(true);
+      } else if (target === 'MACHINE') setIsMachineImportOpen(true);
       else if (target === 'TANK') setIsTankImportOpen(true);
     },
-    [isAdmin, onOpenAdminModal, showToast]
+    [isSuperAdmin, isAdmin, onOpenAdminModal, showToast]
   );
 
   // User CRUD handlers
@@ -448,6 +566,10 @@ export const MasterBOMView: React.FC<MasterBOMViewProps> = ({
   const filteredSkus = useMemo(() => {
     const q = treeSearch.trim().toLowerCase();
     return state.master.skus.filter(sku => {
+      const status: BomLifecycleStatus = sku.bomStatus || 'ACTIVE';
+      // DRAFT BOMs are strictly visible only to Super Admin while designing recipes
+      if (!isSuperAdmin && status === 'DRAFT') return false;
+      if (treeBomStatusFilter !== 'ALL' && status !== treeBomStatusFilter) return false;
       if (treeCategory === 'DOM' && sku.isKite) return false;
       if (treeCategory === 'KITE' && !sku.isKite) return false;
       if (!q) return true;
@@ -457,7 +579,15 @@ export const MasterBOMView: React.FC<MasterBOMViewProps> = ({
         w => linkedWipIds.includes(w.id) && `${w.code || ''} ${w.name}`.toLowerCase().includes(q)
       );
     });
-  }, [state.master.skus, state.master.skuWips, state.master.wips, treeSearch, treeCategory]);
+  }, [
+    state.master.skus,
+    state.master.skuWips,
+    state.master.wips,
+    treeSearch,
+    treeCategory,
+    treeBomStatusFilter,
+    isSuperAdmin
+  ]);
 
   const filteredWips = useMemo(() => {
     const q = wipSearch.trim().toLowerCase();
@@ -520,8 +650,8 @@ export const MasterBOMView: React.FC<MasterBOMViewProps> = ({
     }
   };
 
-  // Access check
-  if (!isAdmin) {
+  // Access check: allow Super Admin (full CRUD) and supervisory/management roles (Read-Only View); block Operator
+  if (!canViewMasterBom) {
     return (
       <div className="max-w-md mx-auto text-center py-14 px-4 bg-surface border border-border-subtle rounded-2xl mt-8 shadow-2xl">
         <div className="w-14 h-14 rounded-2xl bg-tint-rose border border-tint-rose-border text-ink-rose flex items-center justify-center mx-auto mb-4">
@@ -529,7 +659,7 @@ export const MasterBOMView: React.FC<MasterBOMViewProps> = ({
         </div>
         <h3 className="font-bold text-base text-ink-primary mb-2">Akses Administrator Diperlukan</h3>
         <p className="text-xs text-ink-secondary mb-6 leading-relaxed">
-          Modul Master Data &amp; Bill of Materials (BOM) memengaruhi perhitungan formula resep dan seluruh inventaris pabrik. Harap login dengan PIN Administrator untuk melanjutkan.
+          Modul Master Data &amp; Bill of Materials (BOM) memengaruhi perhitungan formula resep dan seluruh inventaris pabrik. Harap login dengan akun Super Admin untuk mengedit atau Supervisor/Management untuk mode lihat (Read-Only).
         </p>
         <button
           onClick={onOpenAdminModal}
@@ -553,13 +683,23 @@ export const MasterBOMView: React.FC<MasterBOMViewProps> = ({
 
   return (
     <div className="max-w-7xl mx-auto space-y-4 pb-8">
-      {/* Slim Workspace Header + Single Primary Action Button */}
+      {/* Slim Workspace Header + Role Status & Primary Action Button */}
       <div className="bg-surface border border-border-subtle rounded-2xl px-4 py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2.5 flex-wrap">
             <h2 className="text-sm sm:text-base font-bold text-ink-primary tracking-tight">
               Master Data &amp; Bill of Materials (BOM)
             </h2>
+            {isSuperAdmin ? (
+              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-tint-emerald text-ink-emerald border border-tint-emerald-border">
+                SUPER ADMIN · FULL CRUD
+              </span>
+            ) : (
+              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-tint-amber text-ink-amber border border-tint-amber-border inline-flex items-center gap-1">
+                <Lock className="w-3 h-3" />
+                <span>MODE READ-ONLY (VIEW)</span>
+              </span>
+            )}
             <span className="text-[11px] font-mono tabular-nums text-ink-secondary">
               {state.master.skus.length} SKU · {state.master.wips.length} WIP · {(state.master.recipes || []).length} Resep · {state.master.materials.length} Material · {state.master.machines.length} Mesin · {state.master.tanks.length} Tangki
             </span>
@@ -577,19 +717,32 @@ export const MasterBOMView: React.FC<MasterBOMViewProps> = ({
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => openBomPopup('LAUNCHER')}
-            className="px-3.5 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold shadow-md shadow-cyan-600/20 flex items-center gap-2 transition active:scale-95"
-          >
-            <Plus className="w-4 h-4" />
-            <span>+ Input / Kelola BOM</span>
-            <kbd className="hidden sm:inline-block px-1.5 py-0.5 rounded bg-black/25 text-[10px] font-mono font-semibold text-white/90">
-              Ctrl+K / /
-            </kbd>
-          </button>
+          {isSuperAdmin && (
+            <button
+              type="button"
+              onClick={() => openBomPopup('LAUNCHER')}
+              className="px-3.5 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold shadow-md shadow-cyan-600/20 flex items-center gap-2 transition active:scale-95"
+            >
+              <Plus className="w-4 h-4" />
+              <span>+ Input / Kelola BOM</span>
+              <kbd className="hidden sm:inline-block px-1.5 py-0.5 rounded bg-black/25 text-[10px] font-mono font-semibold text-white/90">
+                Ctrl+K / /
+              </kbd>
+            </button>
+          )}
         </div>
       </div>
+
+      {!isSuperAdmin && (
+        <div className="bg-tint-amber/60 border border-tint-amber-border rounded-xl px-4 py-2.5 flex items-center justify-between gap-3 text-xs text-ink-amber">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <ShieldAlert className="w-4 h-4 shrink-0" />
+            <span>
+              Anda melihat Master BOM dalam <strong>Mode Read-Only</strong> ({effectiveRole.role}). Pembuatan, edit node, duplikasi SKU, impor massal, dan publikasi BOM (DRAFT → ACTIVE) dikunci eksklusif untuk <strong>Super Admin</strong>.
+            </span>
+          </div>
+        </div>
+      )}
 
       {/* Slim Top Tab Switcher */}
       <div className="bg-surface border border-border-subtle p-1 rounded-xl flex flex-wrap items-center justify-between gap-1">
@@ -683,37 +836,153 @@ export const MasterBOMView: React.FC<MasterBOMViewProps> = ({
                   </button>
                 ))}
               </div>
+
+              <div className="inline-flex rounded-lg border border-border-strong bg-elevated p-0.5">
+                {(
+                  [
+                    { id: 'ALL', label: 'Semua Status' },
+                    { id: 'ACTIVE', label: 'ACTIVE' },
+                    ...(isSuperAdmin ? [{ id: 'DRAFT' as const, label: 'DRAFT' }] : []),
+                    { id: 'ARCHIVED', label: 'ARCHIVED' }
+                  ] as const
+                ).map(st => (
+                  <button
+                    key={st.id}
+                    type="button"
+                    onClick={() => setTreeBomStatusFilter(st.id)}
+                    className={`px-2 py-1 rounded-md text-[10px] font-mono font-bold transition ${
+                      treeBomStatusFilter === st.id
+                        ? st.id === 'DRAFT'
+                          ? 'bg-amber-600 text-white'
+                          : st.id === 'ARCHIVED'
+                            ? 'bg-slate-600 text-white'
+                            : 'bg-emerald-600 text-white'
+                        : 'text-ink-secondary hover:text-ink-primary'
+                    }`}
+                  >
+                    {st.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
-            <div className="flex items-center gap-2 text-[11px] shrink-0">
+            <div className="flex flex-wrap items-center gap-2 text-[11px] shrink-0">
+              {/* Sub-view switcher: Tabel vs Visual Process Routing & BOM Tree */}
+              <div className="inline-flex rounded-lg border border-border-strong bg-elevated p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setBomSubView('TABLE')}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition ${
+                    bomSubView === 'TABLE'
+                      ? 'bg-cyan-600 text-white'
+                      : 'text-ink-secondary hover:text-ink-primary'
+                  }`}
+                >
+                  Tampilan Tabel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBomSubView('VISUAL_ROUTING')}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-semibold flex items-center gap-1 transition ${
+                    bomSubView === 'VISUAL_ROUTING'
+                      ? 'bg-cyan-600 text-white'
+                      : 'text-ink-secondary hover:text-ink-primary'
+                  }`}
+                >
+                  <GitBranch className="w-3 h-3" />
+                  <span>Visual Process Routing &amp; BOM Tree</span>
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setBomSubView('VISUAL_ROUTING');
+                  setSimExplosionTrigger(c => c + 1);
+                }}
+                className="px-2.5 py-1 rounded-lg bg-tint-amber hover:bg-amber-500/25 border border-tint-amber-border text-ink-amber font-bold transition"
+              >
+                Simulasi BOM Explosion
+              </button>
+
+              <button
+                type="button"
+                onClick={handleExportBomRoutingCsv}
+                className="px-2.5 py-1 rounded-lg bg-elevated hover:bg-accent border border-border-strong text-ink-secondary hover:text-ink-primary font-semibold flex items-center gap-1 transition"
+                title="Export seluruh pohon Multi-Level BOM & Routing ke CSV"
+              >
+                <Download className="w-3 h-3 text-ink-emerald" />
+                <span>Export BOM</span>
+              </button>
+
+              {isSuperAdmin && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRecipeImportKind('ROUTING_BOM');
+                    setIsRecipeImportOpen(true);
+                  }}
+                  className="px-2.5 py-1 rounded-lg bg-elevated hover:bg-accent border border-border-strong text-ink-secondary hover:text-ink-primary font-semibold flex items-center gap-1 transition"
+                  title="Bulk Import Multi-Level BOM & Routing (CSV/Excel/JSON)"
+                >
+                  <UploadCloud className="w-3 h-3 text-brand" />
+                  <span>Bulk Import BOM</span>
+                </button>
+              )}
+
               <span className="font-mono tabular-nums text-ink-secondary">
                 {filteredSkus.length}/{state.master.skus.length} SKU
               </span>
-              <button
-                type="button"
-                onClick={toggleExpandAllSkus}
-                className="px-2.5 py-1 rounded-lg bg-elevated hover:bg-accent border border-border-strong text-ink-secondary hover:text-ink-primary font-semibold transition"
-              >
-                {allExpanded ? 'Collapse Semua' : 'Expand Semua'}
-              </button>
-              <button
-                type="button"
-                onClick={() => openBomPopup('CREATE_SKU')}
-                className="px-2.5 py-1 rounded-lg bg-tint-cyan hover:bg-tint-cyan border border-tint-cyan-border text-brand font-semibold flex items-center gap-1 transition"
-              >
-                <Plus className="w-3 h-3" />
-                <span>SKU Baru</span>
-              </button>
+              {bomSubView === 'TABLE' && (
+                <button
+                  type="button"
+                  onClick={toggleExpandAllSkus}
+                  className="px-2.5 py-1 rounded-lg bg-elevated hover:bg-accent border border-border-strong text-ink-secondary hover:text-ink-primary font-semibold transition"
+                >
+                  {allExpanded ? 'Collapse Semua' : 'Expand Semua'}
+                </button>
+              )}
+              {isSuperAdmin && (
+                <button
+                  type="button"
+                  onClick={() => openBomPopup('CREATE_SKU')}
+                  className="px-2.5 py-1 rounded-lg bg-tint-cyan hover:bg-tint-cyan border border-tint-cyan-border text-brand font-semibold flex items-center gap-1 transition"
+                >
+                  <Plus className="w-3 h-3" />
+                  <span>SKU Baru</span>
+                </button>
+              )}
             </div>
           </div>
 
-          {/* Tree Table */}
+          {bomSubView === 'VISUAL_ROUTING' ? (
+            <div className="p-4">
+              <VisualBomRoutingPanel
+                state={state}
+                skus={filteredSkus}
+                isAdmin={isAdmin}
+                isSuperAdmin={isSuperAdmin}
+                onSaveSkuBomRouting={onSaveSkuBomRouting}
+                onCloneSkuBom={openCloneModal}
+                onUpdateSkuBomStatus={onUpdateSkuBomStatus}
+                onOpenBulkImportRouting={() => {
+                  setRecipeImportKind('ROUTING_BOM');
+                  setIsRecipeImportOpen(true);
+                }}
+                onExportRoutingCsv={handleExportBomRoutingCsv}
+                showToast={showToast}
+                openSimulationTrigger={simExplosionTrigger}
+              />
+            </div>
+          ) : (
+          /* Tree Table */
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="h-[38px] bg-elevated text-[11px] font-semibold text-ink-secondary border-b border-border-subtle">
                   <th className="px-3 w-8"></th>
                   <th className="px-3">Kode &amp; Nama SKU Finish Good</th>
+                  <th className="px-2.5 text-center">Status BOM</th>
                   <th className="px-2.5 text-center">Pasar</th>
                   <th className="px-2.5 text-right">Target/Jam</th>
                   <th className="px-2.5 text-right">Target/Shift</th>
@@ -725,7 +994,7 @@ export const MasterBOMView: React.FC<MasterBOMViewProps> = ({
               <tbody className="divide-y divide-border-subtle">
                 {filteredSkus.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="py-10 text-center text-xs text-ink-muted">
+                    <td colSpan={9} className="py-10 text-center text-xs text-ink-muted">
                       {state.master.skus.length === 0
                         ? 'Belum ada SKU. Klik "+ Input / Kelola BOM" untuk menambahkan SKU dan struktur BOM.'
                         : 'Tidak ada SKU yang cocok dengan pencarian/filter.'}
@@ -736,6 +1005,7 @@ export const MasterBOMView: React.FC<MasterBOMViewProps> = ({
                     const isExpanded = Boolean(expandedSkuIds[sku.id]);
                     const skuWipComps = state.master.skuWips.filter(sw => sw.skuId === sku.id);
                     const totalWipKgPerCtn = skuWipComps.reduce((s, sw) => s + sw.kgWipPerCartonSku, 0);
+                    const bomStatus: BomLifecycleStatus = sku.bomStatus || 'ACTIVE';
 
                     return (
                       <React.Fragment key={sku.id}>
@@ -763,6 +1033,19 @@ export const MasterBOMView: React.FC<MasterBOMViewProps> = ({
                               )}
                               <span className="font-semibold text-ink-primary truncate">{sku.name}</span>
                             </div>
+                          </td>
+                          <td className="px-2.5 text-center whitespace-nowrap">
+                            <span
+                              className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded border ${
+                                bomStatus === 'ACTIVE'
+                                  ? 'bg-tint-emerald text-ink-emerald border-tint-emerald-border'
+                                  : bomStatus === 'DRAFT'
+                                    ? 'bg-tint-amber text-ink-amber border-tint-amber-border'
+                                    : 'bg-elevated text-ink-secondary border-border-strong'
+                              }`}
+                            >
+                              {bomStatus}
+                            </span>
                           </td>
                           <td className="px-2.5 text-center whitespace-nowrap">
                             <span
@@ -795,73 +1078,112 @@ export const MasterBOMView: React.FC<MasterBOMViewProps> = ({
                             className="px-3 text-right whitespace-nowrap"
                             onClick={(e) => e.stopPropagation()}
                           >
-                            <div className="inline-flex items-center gap-1">
-                              <button
-                                type="button"
-                                onClick={() => openBomPopup('LINK_SKU_WIP', { skuId: sku.id })}
-                                className="px-2 py-0.5 rounded bg-tint-cyan hover:bg-cyan-600/25 border border-tint-cyan-border text-brand text-[10px] font-semibold transition"
-                                title="Hubungkan komponen WIP ke SKU ini"
-                              >
-                                + WIP
-                              </button>
-                              {onUpdateSku && (
+                            {isSuperAdmin ? (
+                              <div className="inline-flex items-center gap-1">
+                                {onUpdateSkuBomStatus && bomStatus !== 'ACTIVE' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => onUpdateSkuBomStatus(sku.id, 'ACTIVE')}
+                                    className="px-2 py-0.5 rounded bg-emerald-600/20 hover:bg-emerald-600/35 border border-emerald-500/40 text-ink-emerald text-[10px] font-bold flex items-center gap-1 transition"
+                                    title="Publish BOM menjadi ACTIVE untuk lantai produksi & OEE"
+                                  >
+                                    <Rocket className="w-3 h-3" />
+                                    <span>Publish</span>
+                                  </button>
+                                )}
+                                {onUpdateSkuBomStatus && bomStatus === 'ACTIVE' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => onUpdateSkuBomStatus(sku.id, 'ARCHIVED')}
+                                    className="p-1 rounded bg-elevated hover:bg-accent border border-border-subtle text-ink-secondary hover:text-ink-primary transition"
+                                    title="Arsipkan konfigurasi BOM SKU ini"
+                                  >
+                                    <Archive className="w-3 h-3" />
+                                  </button>
+                                )}
+                                {onCloneSkuBom && (
+                                  <button
+                                    type="button"
+                                    onClick={() => openCloneModal(sku)}
+                                    className="p-1 rounded bg-elevated hover:bg-tint-cyan border border-border-subtle text-ink-secondary hover:text-brand transition"
+                                    title="Duplikasi / Clone Konfigurasi SKU"
+                                  >
+                                    <Copy className="w-3 h-3" />
+                                  </button>
+                                )}
                                 <button
                                   type="button"
-                                  onClick={() => openBomPopup('EDIT_SKU', { skuId: sku.id })}
-                                  className="p-1 rounded bg-elevated hover:bg-accent border border-border-subtle text-ink-secondary hover:text-ink-primary transition"
-                                  title="Edit SKU"
+                                  onClick={() => openBomPopup('LINK_SKU_WIP', { skuId: sku.id })}
+                                  className="px-2 py-0.5 rounded bg-tint-cyan hover:bg-cyan-600/25 border border-tint-cyan-border text-brand text-[10px] font-semibold transition"
+                                  title="Hubungkan komponen WIP ke SKU ini"
                                 >
-                                  <Edit3 className="w-3 h-3" />
+                                  + WIP
                                 </button>
-                              )}
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setDeleteConfirmation({
-                                    type: 'SKU',
-                                    id: sku.id,
-                                    name: sku.name,
-                                    details: `${sku.code ? `[${sku.code}] ` : ''}${sku.isKite ? 'KITE Ekspor' : 'Domestik'} · ${sku.cartonWeightKg.toFixed(4)} kg/ktn`
-                                  })
-                                }
-                                className="p-1 rounded bg-elevated hover:bg-tint-rose border border-border-subtle text-ink-secondary hover:text-ink-rose transition"
-                                title="Hapus SKU"
-                              >
-                                <Trash2 className="w-3 h-3" />
-                              </button>
-                            </div>
+                                {onUpdateSku && (
+                                  <button
+                                    type="button"
+                                    onClick={() => openBomPopup('EDIT_SKU', { skuId: sku.id })}
+                                    className="p-1 rounded bg-elevated hover:bg-accent border border-border-subtle text-ink-secondary hover:text-ink-primary transition"
+                                    title="Edit SKU"
+                                  >
+                                    <Edit3 className="w-3 h-3" />
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setDeleteConfirmation({
+                                      type: 'SKU',
+                                      id: sku.id,
+                                      name: sku.name,
+                                      details: `${sku.code ? `[${sku.code}] ` : ''}${sku.isKite ? 'KITE Ekspor' : 'Domestik'} · ${sku.cartonWeightKg.toFixed(4)} kg/ktn`
+                                    })
+                                  }
+                                  className="p-1 rounded bg-elevated hover:bg-tint-rose border border-border-subtle text-ink-secondary hover:text-ink-rose transition"
+                                  title="Hapus SKU"
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                </button>
+                              </div>
+                            ) : (
+                              <span className="text-[10px] font-mono text-ink-muted">Read-Only</span>
+                            )}
                           </td>
                         </tr>
 
                         {/* Expanded BOM Tree Node: Linked WIPs -> Recipes -> Materials */}
                         {isExpanded && (
                           <tr className="bg-canvas/70">
-                            <td colSpan={8} className="px-4 py-3 border-t border-border-subtle">
+                            <td colSpan={9} className="px-4 py-3 border-t border-border-subtle">
                               <div className="pl-3 border-l-2 border-cyan-500/40 space-y-2.5">
                                 <div className="flex items-center justify-between gap-2">
                                   <span className="text-[10px] font-bold uppercase tracking-wider text-ink-secondary">
                                     Komponen WIP pada {sku.code ? `[${sku.code}] ` : ''}{sku.name} ({skuWipComps.length} WIP)
                                   </span>
-                                  <button
-                                    type="button"
-                                    onClick={() => openBomPopup('LINK_SKU_WIP', { skuId: sku.id })}
-                                    className="text-[11px] font-semibold text-brand hover:underline flex items-center gap-1"
-                                  >
-                                    <Plus className="w-3 h-3" />
-                                    <span>Hubungkan WIP ke SKU ini</span>
-                                  </button>
+                                  {isSuperAdmin && (
+                                    <button
+                                      type="button"
+                                      onClick={() => openBomPopup('LINK_SKU_WIP', { skuId: sku.id })}
+                                      className="text-[11px] font-semibold text-brand hover:underline flex items-center gap-1"
+                                    >
+                                      <Plus className="w-3 h-3" />
+                                      <span>Hubungkan WIP ke SKU ini</span>
+                                    </button>
+                                  )}
                                 </div>
 
                                 {skuWipComps.length === 0 ? (
                                   <div className="px-3 py-2.5 rounded-lg bg-surface border border-border-subtle text-[11px] text-ink-muted flex items-center justify-between">
                                     <span>Belum ada WIP yang dihubungkan ke SKU ini.</span>
-                                    <button
-                                      type="button"
-                                      onClick={() => openBomPopup('LINK_SKU_WIP', { skuId: sku.id })}
-                                      className="px-2.5 py-1 rounded bg-cyan-600 text-white text-[10px] font-bold"
-                                    >
-                                      + Hubungkan WIP
-                                    </button>
+                                    {isSuperAdmin && (
+                                      <button
+                                        type="button"
+                                        onClick={() => openBomPopup('LINK_SKU_WIP', { skuId: sku.id })}
+                                        className="px-2.5 py-1 rounded bg-cyan-600 text-white text-[10px] font-bold"
+                                      >
+                                        + Hubungkan WIP
+                                      </button>
+                                    )}
                                   </div>
                                 ) : (
                                   <div className="space-y-2">
@@ -902,51 +1224,53 @@ export const MasterBOMView: React.FC<MasterBOMViewProps> = ({
                                               )}
                                             </div>
 
-                                            <div className="flex items-center gap-1 shrink-0">
-                                              {wObj && (
+                                            {isSuperAdmin && (
+                                              <div className="flex items-center gap-1 shrink-0">
+                                                {wObj && (
+                                                  <button
+                                                    type="button"
+                                                    onClick={() => openBomPopup('CREATE_RECIPE', { wipId: wObj.id })}
+                                                    className="px-2 py-0.5 rounded bg-tint-amber border border-tint-amber-border text-ink-amber text-[10px] font-semibold transition"
+                                                    title="Buat resep baru untuk WIP ini"
+                                                  >
+                                                    + Resep
+                                                  </button>
+                                                )}
+                                                {wObj && (
+                                                  <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                      openBomPopup('ADD_RECIPE_MATERIAL', {
+                                                        wipId: wObj.id,
+                                                        recipeId: defaultRecipe?.id
+                                                      })
+                                                    }
+                                                    className="px-2 py-0.5 rounded bg-tint-emerald border border-tint-emerald-border text-ink-emerald text-[10px] font-semibold transition"
+                                                    title="Tambah material ke resep WIP ini"
+                                                  >
+                                                    + Material
+                                                  </button>
+                                                )}
+                                                {wObj && onUpdateWip && (
+                                                  <button
+                                                    type="button"
+                                                    onClick={() => openBomPopup('EDIT_WIP', { wipId: wObj.id })}
+                                                    className="p-1 rounded bg-elevated hover:bg-accent border border-border-subtle text-ink-secondary hover:text-ink-primary transition"
+                                                    title="Edit Master WIP"
+                                                  >
+                                                    <Edit3 className="w-3 h-3" />
+                                                  </button>
+                                                )}
                                                 <button
                                                   type="button"
-                                                  onClick={() => openBomPopup('CREATE_RECIPE', { wipId: wObj.id })}
-                                                  className="px-2 py-0.5 rounded bg-tint-amber border border-tint-amber-border text-ink-amber text-[10px] font-semibold transition"
-                                                  title="Buat resep baru untuk WIP ini"
+                                                  onClick={() => onDeleteSkuWip(sw.id)}
+                                                  className="p-1 rounded bg-elevated hover:bg-tint-rose border border-border-subtle text-ink-secondary hover:text-ink-rose transition"
+                                                  title="Putus relasi WIP dari SKU ini"
                                                 >
-                                                  + Resep
+                                                  <Unlink className="w-3 h-3" />
                                                 </button>
-                                              )}
-                                              {wObj && (
-                                                <button
-                                                  type="button"
-                                                  onClick={() =>
-                                                    openBomPopup('ADD_RECIPE_MATERIAL', {
-                                                      wipId: wObj.id,
-                                                      recipeId: defaultRecipe?.id
-                                                    })
-                                                  }
-                                                  className="px-2 py-0.5 rounded bg-tint-emerald border border-tint-emerald-border text-ink-emerald text-[10px] font-semibold transition"
-                                                  title="Tambah material ke resep WIP ini"
-                                                >
-                                                  + Material
-                                                </button>
-                                              )}
-                                              {wObj && onUpdateWip && (
-                                                <button
-                                                  type="button"
-                                                  onClick={() => openBomPopup('EDIT_WIP', { wipId: wObj.id })}
-                                                  className="p-1 rounded bg-elevated hover:bg-accent border border-border-subtle text-ink-secondary hover:text-ink-primary transition"
-                                                  title="Edit Master WIP"
-                                                >
-                                                  <Edit3 className="w-3 h-3" />
-                                                </button>
-                                              )}
-                                              <button
-                                                type="button"
-                                                onClick={() => onDeleteSkuWip(sw.id)}
-                                                className="p-1 rounded bg-elevated hover:bg-tint-rose border border-border-subtle text-ink-secondary hover:text-ink-rose transition"
-                                                title="Putus relasi WIP dari SKU ini"
-                                              >
-                                                <Unlink className="w-3 h-3" />
-                                              </button>
-                                            </div>
+                                              </div>
+                                            )}
                                           </div>
 
                                           {/* Recipe & Material Sub-rows */}
@@ -972,28 +1296,32 @@ export const MasterBOMView: React.FC<MasterBOMViewProps> = ({
                                                       <span className="text-brand font-bold">
                                                         {recipe.totalWeightKg.toFixed(4)} kg/batch ({recipe.items?.length || 0} bahan)
                                                       </span>
-                                                      <button
-                                                        type="button"
-                                                        onClick={() =>
-                                                          openBomPopup('ADD_RECIPE_MATERIAL', {
-                                                            wipId: sw.wipId,
-                                                            recipeId: recipe.id
-                                                          })
-                                                        }
-                                                        className="text-[10px] font-sans font-semibold text-ink-emerald hover:underline"
-                                                      >
-                                                        + Bahan
-                                                      </button>
-                                                      {onUpdateRecipe && (
-                                                        <button
-                                                          type="button"
-                                                          onClick={() =>
-                                                            openBomPopup('EDIT_RECIPE', { recipeId: recipe.id })
-                                                          }
-                                                          className="text-[10px] font-sans font-semibold text-ink-secondary hover:text-ink-primary"
-                                                        >
-                                                          Edit
-                                                        </button>
+                                                      {isSuperAdmin && (
+                                                        <>
+                                                          <button
+                                                            type="button"
+                                                            onClick={() =>
+                                                              openBomPopup('ADD_RECIPE_MATERIAL', {
+                                                                wipId: sw.wipId,
+                                                                recipeId: recipe.id
+                                                              })
+                                                            }
+                                                            className="text-[10px] font-sans font-semibold text-ink-emerald hover:underline"
+                                                          >
+                                                            + Bahan
+                                                          </button>
+                                                          {onUpdateRecipe && (
+                                                            <button
+                                                              type="button"
+                                                              onClick={() =>
+                                                                openBomPopup('EDIT_RECIPE', { recipeId: recipe.id })
+                                                              }
+                                                              className="text-[10px] font-sans font-semibold text-ink-secondary hover:text-ink-primary"
+                                                            >
+                                                              Edit
+                                                            </button>
+                                                          )}
+                                                        </>
                                                       )}
                                                     </div>
                                                   </div>
@@ -1052,13 +1380,15 @@ export const MasterBOMView: React.FC<MasterBOMViewProps> = ({
                                                           {wm.materialKgPerBatch.toFixed(4)} kg/batch
                                                         </td>
                                                         <td className="px-2 text-right w-12">
-                                                          <button
-                                                            type="button"
-                                                            onClick={() => onDeleteWipMat(wm.id)}
-                                                            className="text-ink-rose hover:underline text-[10px]"
-                                                          >
-                                                            Hapus
-                                                          </button>
+                                                          {isSuperAdmin && (
+                                                            <button
+                                                              type="button"
+                                                              onClick={() => onDeleteWipMat(wm.id)}
+                                                              className="text-ink-rose hover:underline text-[10px]"
+                                                            >
+                                                              Hapus
+                                                            </button>
+                                                          )}
                                                         </td>
                                                       </tr>
                                                     );
@@ -1087,6 +1417,7 @@ export const MasterBOMView: React.FC<MasterBOMViewProps> = ({
               </tbody>
             </table>
           </div>
+          )}
         </div>
       )}
 
@@ -1108,14 +1439,16 @@ export const MasterBOMView: React.FC<MasterBOMViewProps> = ({
                   className="w-full bg-elevated border border-border-strong rounded-lg pl-8 pr-3 py-1.5 text-xs text-ink-primary placeholder:text-ink-muted focus:outline-none focus:border-accent-primary"
                 />
               </div>
-              <button
-                type="button"
-                onClick={() => openBomPopup('CREATE_WIP')}
-                className="px-2.5 py-1.5 rounded-lg bg-tint-amber border border-tint-amber-border text-ink-amber text-[11px] font-semibold flex items-center gap-1 shrink-0"
-              >
-                <Plus className="w-3 h-3" />
-                <span>WIP Baru</span>
-              </button>
+              {isSuperAdmin && (
+                <button
+                  type="button"
+                  onClick={() => openBomPopup('CREATE_WIP')}
+                  className="px-2.5 py-1.5 rounded-lg bg-tint-amber border border-tint-amber-border text-ink-amber text-[11px] font-semibold flex items-center gap-1 shrink-0"
+                >
+                  <Plus className="w-3 h-3" />
+                  <span>WIP Baru</span>
+                </button>
+              )}
             </div>
 
             <div className="overflow-x-auto max-h-[540px] overflow-y-auto">
@@ -1166,41 +1499,45 @@ export const MasterBOMView: React.FC<MasterBOMViewProps> = ({
                             {recipeCount}
                           </td>
                           <td className="px-2.5 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                            <div className="inline-flex items-center gap-1">
-                              <button
-                                type="button"
-                                onClick={() => openBomPopup('CREATE_RECIPE', { wipId: w.id })}
-                                className="px-1.5 py-0.5 rounded bg-tint-amber border border-tint-amber-border text-ink-amber text-[10px] font-semibold"
-                                title="Buat resep baru untuk WIP ini"
-                              >
-                                + Resep
-                              </button>
-                              {onUpdateWip && (
+                            {isSuperAdmin ? (
+                              <div className="inline-flex items-center gap-1">
                                 <button
                                   type="button"
-                                  onClick={() => openBomPopup('EDIT_WIP', { wipId: w.id })}
-                                  className="p-1 rounded bg-elevated hover:bg-accent border border-border-subtle text-ink-secondary hover:text-ink-primary"
-                                  title="Edit WIP"
+                                  onClick={() => openBomPopup('CREATE_RECIPE', { wipId: w.id })}
+                                  className="px-1.5 py-0.5 rounded bg-tint-amber border border-tint-amber-border text-ink-amber text-[10px] font-semibold"
+                                  title="Buat resep baru untuk WIP ini"
                                 >
-                                  <Edit3 className="w-3 h-3" />
+                                  + Resep
                                 </button>
-                              )}
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setDeleteConfirmation({
-                                    type: 'WIP',
-                                    id: w.id,
-                                    name: w.name,
-                                    details: `${w.code || 'WIP'} · ${w.batchWeightKg} kg/batch`
-                                  })
-                                }
-                                className="p-1 rounded bg-elevated hover:bg-tint-rose border border-border-subtle text-ink-secondary hover:text-ink-rose"
-                                title="Hapus WIP"
-                              >
-                                <Trash2 className="w-3 h-3" />
-                              </button>
-                            </div>
+                                {onUpdateWip && (
+                                  <button
+                                    type="button"
+                                    onClick={() => openBomPopup('EDIT_WIP', { wipId: w.id })}
+                                    className="p-1 rounded bg-elevated hover:bg-accent border border-border-subtle text-ink-secondary hover:text-ink-primary"
+                                    title="Edit WIP"
+                                  >
+                                    <Edit3 className="w-3 h-3" />
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setDeleteConfirmation({
+                                      type: 'WIP',
+                                      id: w.id,
+                                      name: w.name,
+                                      details: `${w.code || 'WIP'} · ${w.batchWeightKg} kg/batch`
+                                    })
+                                  }
+                                  className="p-1 rounded bg-elevated hover:bg-tint-rose border border-border-subtle text-ink-secondary hover:text-ink-rose"
+                                  title="Hapus WIP"
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                </button>
+                              </div>
+                            ) : (
+                              <span className="text-[10px] font-mono text-ink-muted">View</span>
+                            )}
                           </td>
                         </tr>
                       );
@@ -1235,29 +1572,31 @@ export const MasterBOMView: React.FC<MasterBOMViewProps> = ({
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => openBomPopup('CREATE_RECIPE', { wipId: selectedWipObj.id })}
-                      className="px-2.5 py-1.5 rounded-lg bg-tint-amber border border-tint-amber-border text-ink-amber text-[11px] font-semibold flex items-center gap-1"
-                    >
-                      <Plus className="w-3 h-3" />
-                      <span>Buat Resep</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        openBomPopup('ADD_RECIPE_MATERIAL', {
-                          wipId: selectedWipObj.id,
-                          recipeId: activeRecipeObj?.id
-                        })
-                      }
-                      className="px-2.5 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-[11px] font-bold flex items-center gap-1"
-                    >
-                      <Plus className="w-3 h-3" />
-                      <span>Tambah Material</span>
-                    </button>
-                  </div>
+                  {isSuperAdmin && (
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => openBomPopup('CREATE_RECIPE', { wipId: selectedWipObj.id })}
+                        className="px-2.5 py-1.5 rounded-lg bg-tint-amber border border-tint-amber-border text-ink-amber text-[11px] font-semibold flex items-center gap-1"
+                      >
+                        <Plus className="w-3 h-3" />
+                        <span>Buat Resep</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openBomPopup('ADD_RECIPE_MATERIAL', {
+                            wipId: selectedWipObj.id,
+                            recipeId: activeRecipeObj?.id
+                          })
+                        }
+                        className="px-2.5 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-[11px] font-bold flex items-center gap-1"
+                      >
+                        <Plus className="w-3 h-3" />
+                        <span>Tambah Material</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 {/* Recipe Selector Bar */}
@@ -1287,7 +1626,7 @@ export const MasterBOMView: React.FC<MasterBOMViewProps> = ({
                       })}
                     </div>
 
-                    {activeRecipeObj && (
+                    {isSuperAdmin && activeRecipeObj && (
                       <div className="flex items-center gap-1.5 shrink-0">
                         {onUpdateRecipe && (
                           <button
@@ -1367,32 +1706,36 @@ export const MasterBOMView: React.FC<MasterBOMViewProps> = ({
                                     {pct.toFixed(1)}%
                                   </td>
                                   <td className="px-3 text-right whitespace-nowrap">
-                                    <div className="inline-flex items-center gap-1">
-                                      {onUpdateRecipeItem && (
-                                        <button
-                                          type="button"
-                                          onClick={() => {
-                                            setEditingRecipeItem({ recipeId: activeRecipeObj.id, item });
-                                            setEditItemAmount(String(item.amount));
-                                            setEditItemUnit(item.unit);
-                                          }}
-                                          className="p-1 rounded bg-elevated hover:bg-accent border border-border-subtle text-ink-secondary hover:text-ink-primary"
-                                          title="Edit takaran"
-                                        >
-                                          <Edit3 className="w-3 h-3" />
-                                        </button>
-                                      )}
-                                      {onDeleteMaterialFromRecipe && (
-                                        <button
-                                          type="button"
-                                          onClick={() => onDeleteMaterialFromRecipe(activeRecipeObj.id, item.id)}
-                                          className="p-1 rounded bg-elevated hover:bg-tint-rose border border-border-subtle text-ink-secondary hover:text-ink-rose"
-                                          title="Hapus material dari resep"
-                                        >
-                                          <Trash2 className="w-3 h-3" />
-                                        </button>
-                                      )}
-                                    </div>
+                                    {isSuperAdmin ? (
+                                      <div className="inline-flex items-center gap-1">
+                                        {onUpdateRecipeItem && (
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              setEditingRecipeItem({ recipeId: activeRecipeObj.id, item });
+                                              setEditItemAmount(String(item.amount));
+                                              setEditItemUnit(item.unit);
+                                            }}
+                                            className="p-1 rounded bg-elevated hover:bg-accent border border-border-subtle text-ink-secondary hover:text-ink-primary"
+                                            title="Edit takaran"
+                                          >
+                                            <Edit3 className="w-3 h-3" />
+                                          </button>
+                                        )}
+                                        {onDeleteMaterialFromRecipe && (
+                                          <button
+                                            type="button"
+                                            onClick={() => onDeleteMaterialFromRecipe(activeRecipeObj.id, item.id)}
+                                            className="p-1 rounded bg-elevated hover:bg-tint-rose border border-border-subtle text-ink-secondary hover:text-ink-rose"
+                                            title="Hapus material dari resep"
+                                          >
+                                            <Trash2 className="w-3 h-3" />
+                                          </button>
+                                        )}
+                                      </div>
+                                    ) : (
+                                      <span className="text-[10px] font-mono text-ink-muted">—</span>
+                                    )}
                                   </td>
                                 </tr>
                               );
@@ -1425,13 +1768,15 @@ export const MasterBOMView: React.FC<MasterBOMViewProps> = ({
                                 {wm.materialKgPerBatch.toFixed(4)} kg/batch
                               </td>
                               <td className="px-2 text-right">
-                                <button
-                                  type="button"
-                                  onClick={() => onDeleteWipMat(wm.id)}
-                                  className="text-ink-rose text-[11px] hover:underline"
-                                >
-                                  Hapus
-                                </button>
+                                {isSuperAdmin && (
+                                  <button
+                                    type="button"
+                                    onClick={() => onDeleteWipMat(wm.id)}
+                                    className="text-ink-rose text-[11px] hover:underline"
+                                  >
+                                    Hapus
+                                  </button>
+                                )}
                               </td>
                             </tr>
                           );
@@ -1444,13 +1789,15 @@ export const MasterBOMView: React.FC<MasterBOMViewProps> = ({
                     <p className="text-xs text-ink-muted">
                       Belum ada resep formulasi untuk WIP <strong>{selectedWipObj.name}</strong>.
                     </p>
-                    <button
-                      type="button"
-                      onClick={() => openBomPopup('CREATE_RECIPE', { wipId: selectedWipObj.id })}
-                      className="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold"
-                    >
-                      + Buat Resep Formulasi Pertama
-                    </button>
+                    {isSuperAdmin && (
+                      <button
+                        type="button"
+                        onClick={() => openBomPopup('CREATE_RECIPE', { wipId: selectedWipObj.id })}
+                        className="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold"
+                      >
+                        + Buat Resep Formulasi Pertama
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
@@ -1512,7 +1859,7 @@ export const MasterBOMView: React.FC<MasterBOMViewProps> = ({
               <span className="font-mono tabular-nums text-[11px] text-ink-secondary">
                 {filteredMaterials.length}/{state.master.materials.length} Material
               </span>
-              {onOpenStockAdjustment && (
+              {isSuperAdmin && onOpenStockAdjustment && (
                 <button
                   type="button"
                   onClick={() => onOpenStockAdjustment()}
@@ -1522,22 +1869,26 @@ export const MasterBOMView: React.FC<MasterBOMViewProps> = ({
                   <span>Adjust Saldo</span>
                 </button>
               )}
-              <button
-                type="button"
-                onClick={() => handleOpenImportModalByKey('MATERIAL')}
-                className="px-2.5 py-1.5 rounded-lg bg-elevated hover:bg-accent border border-border-strong text-ink-secondary hover:text-ink-primary text-[11px] font-semibold flex items-center gap-1"
-              >
-                <UploadCloud className="w-3.5 h-3.5 text-brand" />
-                <span>Import</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => openBomPopup('CREATE_MATERIAL')}
-                className="px-2.5 py-1.5 rounded-lg bg-tint-cyan border border-tint-cyan-border text-brand text-[11px] font-semibold flex items-center gap-1"
-              >
-                <Plus className="w-3 h-3" />
-                <span>Material Baru</span>
-              </button>
+              {isSuperAdmin && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => handleOpenImportModalByKey('MATERIAL')}
+                    className="px-2.5 py-1.5 rounded-lg bg-elevated hover:bg-accent border border-border-strong text-ink-secondary hover:text-ink-primary text-[11px] font-semibold flex items-center gap-1"
+                  >
+                    <UploadCloud className="w-3.5 h-3.5 text-brand" />
+                    <span>Import</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openBomPopup('CREATE_MATERIAL')}
+                    className="px-2.5 py-1.5 rounded-lg bg-tint-cyan border border-tint-cyan-border text-brand text-[11px] font-semibold flex items-center gap-1"
+                  >
+                    <Plus className="w-3 h-3" />
+                    <span>Material Baru</span>
+                  </button>
+                </>
+              )}
             </div>
           </div>
 
@@ -1592,43 +1943,47 @@ export const MasterBOMView: React.FC<MasterBOMViewProps> = ({
                           {m.minStockAlert !== undefined ? `${m.minStockAlert.toFixed(0)} kg` : '-'}
                         </td>
                         <td className="px-3 text-right whitespace-nowrap">
-                          <div className="inline-flex items-center gap-1">
-                            {onOpenStockAdjustment && (
+                          {isSuperAdmin ? (
+                            <div className="inline-flex items-center gap-1">
+                              {onOpenStockAdjustment && (
+                                <button
+                                  type="button"
+                                  onClick={() => onOpenStockAdjustment(m.id)}
+                                  className="p-1 rounded bg-elevated hover:bg-tint-amber border border-border-subtle text-ink-secondary hover:text-ink-amber"
+                                  title="Adjust Saldo Awal Material"
+                                >
+                                  <Scale className="w-3 h-3" />
+                                </button>
+                              )}
+                              {onUpdateMaterial && (
+                                <button
+                                  type="button"
+                                  onClick={() => openBomPopup('EDIT_MATERIAL', { materialId: m.id })}
+                                  className="p-1 rounded bg-elevated hover:bg-accent border border-border-subtle text-ink-secondary hover:text-ink-primary"
+                                  title="Edit Material"
+                                >
+                                  <Edit3 className="w-3 h-3" />
+                                </button>
+                              )}
                               <button
                                 type="button"
-                                onClick={() => onOpenStockAdjustment(m.id)}
-                                className="p-1 rounded bg-elevated hover:bg-tint-amber border border-border-subtle text-ink-secondary hover:text-ink-amber"
-                                title="Adjust Saldo Awal Material"
+                                onClick={() =>
+                                  setDeleteConfirmation({
+                                    type: 'MATERIAL',
+                                    id: m.id,
+                                    name: m.name,
+                                    details: `${m.code ? `[${m.code}] ` : ''}${m.type.toUpperCase()} · ${m.packaging}`
+                                  })
+                                }
+                                className="p-1 rounded bg-elevated hover:bg-tint-rose border border-border-subtle text-ink-secondary hover:text-ink-rose"
+                                title="Hapus Material"
                               >
-                                <Scale className="w-3 h-3" />
+                                <Trash2 className="w-3 h-3" />
                               </button>
-                            )}
-                            {onUpdateMaterial && (
-                              <button
-                                type="button"
-                                onClick={() => openBomPopup('EDIT_MATERIAL', { materialId: m.id })}
-                                className="p-1 rounded bg-elevated hover:bg-accent border border-border-subtle text-ink-secondary hover:text-ink-primary"
-                                title="Edit Material"
-                              >
-                                <Edit3 className="w-3 h-3" />
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setDeleteConfirmation({
-                                  type: 'MATERIAL',
-                                  id: m.id,
-                                  name: m.name,
-                                  details: `${m.code ? `[${m.code}] ` : ''}${m.type.toUpperCase()} · ${m.packaging}`
-                                })
-                              }
-                              className="p-1 rounded bg-elevated hover:bg-tint-rose border border-border-subtle text-ink-secondary hover:text-ink-rose"
-                              title="Hapus Material"
-                            >
-                              <Trash2 className="w-3 h-3" />
-                            </button>
-                          </div>
+                            </div>
+                          ) : (
+                            <span className="text-[10px] font-mono text-ink-muted">Read-Only</span>
+                          )}
                         </td>
                       </tr>
                     );
@@ -1713,42 +2068,48 @@ export const MasterBOMView: React.FC<MasterBOMViewProps> = ({
                     <History className="w-3.5 h-3.5 text-brand" />
                     <span>Audit Changeover</span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => handleOpenImportModalByKey('MACHINE')}
-                    className="px-2.5 py-1.5 rounded-lg bg-elevated hover:bg-accent border border-border-strong text-ink-secondary hover:text-ink-primary text-[11px] font-semibold flex items-center gap-1"
-                  >
-                    <UploadCloud className="w-3.5 h-3.5 text-brand" />
-                    <span>Import</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => openBomPopup('CREATE_MACHINE')}
-                    className="px-2.5 py-1.5 rounded-lg bg-tint-cyan border border-tint-cyan-border text-brand text-[11px] font-semibold flex items-center gap-1"
-                  >
-                    <Plus className="w-3 h-3" />
-                    <span>Mesin Baru</span>
-                  </button>
+                  {isSuperAdmin && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => handleOpenImportModalByKey('MACHINE')}
+                        className="px-2.5 py-1.5 rounded-lg bg-elevated hover:bg-accent border border-border-strong text-ink-secondary hover:text-ink-primary text-[11px] font-semibold flex items-center gap-1"
+                      >
+                        <UploadCloud className="w-3.5 h-3.5 text-brand" />
+                        <span>Import</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openBomPopup('CREATE_MACHINE')}
+                        className="px-2.5 py-1.5 rounded-lg bg-tint-cyan border border-tint-cyan-border text-brand text-[11px] font-semibold flex items-center gap-1"
+                      >
+                        <Plus className="w-3 h-3" />
+                        <span>Mesin Baru</span>
+                      </button>
+                    </>
+                  )}
                 </>
               ) : (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => handleOpenImportModalByKey('TANK')}
-                    className="px-2.5 py-1.5 rounded-lg bg-elevated hover:bg-accent border border-border-strong text-ink-secondary hover:text-ink-primary text-[11px] font-semibold flex items-center gap-1"
-                  >
-                    <UploadCloud className="w-3.5 h-3.5 text-brand" />
-                    <span>Import</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => openBomPopup('CREATE_TANK')}
-                    className="px-2.5 py-1.5 rounded-lg bg-tint-cyan border border-tint-cyan-border text-brand text-[11px] font-semibold flex items-center gap-1"
-                  >
-                    <Plus className="w-3 h-3" />
-                    <span>Tangki Baru</span>
-                  </button>
-                </>
+                isSuperAdmin && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => handleOpenImportModalByKey('TANK')}
+                      className="px-2.5 py-1.5 rounded-lg bg-elevated hover:bg-accent border border-border-strong text-ink-secondary hover:text-ink-primary text-[11px] font-semibold flex items-center gap-1"
+                    >
+                      <UploadCloud className="w-3.5 h-3.5 text-brand" />
+                      <span>Import</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openBomPopup('CREATE_TANK')}
+                      className="px-2.5 py-1.5 rounded-lg bg-tint-cyan border border-tint-cyan-border text-brand text-[11px] font-semibold flex items-center gap-1"
+                    >
+                      <Plus className="w-3 h-3" />
+                      <span>Tangki Baru</span>
+                    </button>
+                  </>
+                )
               )}
             </div>
           </div>
@@ -1804,18 +2165,20 @@ export const MasterBOMView: React.FC<MasterBOMViewProps> = ({
                           </td>
                           <td className="px-3 text-right whitespace-nowrap">
                             <div className="inline-flex items-center gap-1">
-                              <button
-                                type="button"
-                                onClick={() => setChangeoverModalMachine(mach)}
-                                className={`px-2 py-0.5 rounded text-[10px] font-semibold border transition flex items-center gap-1 ${
-                                  isCO
-                                    ? 'bg-tint-amber border-tint-amber-border text-ink-amber'
-                                    : 'bg-tint-cyan border-tint-cyan-border text-brand'
-                                }`}
-                              >
-                                <RotateCw className={`w-3 h-3 ${isCO ? 'animate-spin' : ''}`} />
-                                <span>{isCO ? 'Lanjut CO' : 'Changeover'}</span>
-                              </button>
+                              {isSuperAdmin && (
+                                <button
+                                  type="button"
+                                  onClick={() => setChangeoverModalMachine(mach)}
+                                  className={`px-2 py-0.5 rounded text-[10px] font-semibold border transition flex items-center gap-1 ${
+                                    isCO
+                                      ? 'bg-tint-amber border-tint-amber-border text-ink-amber'
+                                      : 'bg-tint-cyan border-tint-cyan-border text-brand'
+                                  }`}
+                                >
+                                  <RotateCw className={`w-3 h-3 ${isCO ? 'animate-spin' : ''}`} />
+                                  <span>{isCO ? 'Lanjut CO' : 'Changeover'}</span>
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 onClick={() => {
@@ -1827,7 +2190,7 @@ export const MasterBOMView: React.FC<MasterBOMViewProps> = ({
                               >
                                 <History className="w-3 h-3" />
                               </button>
-                              {onDeleteMachine && (
+                              {isSuperAdmin && onDeleteMachine && (
                                 <button
                                   type="button"
                                   onClick={() =>
@@ -1913,35 +2276,39 @@ export const MasterBOMView: React.FC<MasterBOMViewProps> = ({
                             {tank.temp !== undefined ? tank.temp : 45.0}°C · {tank.agitatorStatus || 'ON'}
                           </td>
                           <td className="px-3 text-right whitespace-nowrap">
-                            <div className="inline-flex items-center gap-1">
-                              {onUpdateTank && (
-                                <button
-                                  type="button"
-                                  onClick={() => openBomPopup('EDIT_TANK', { tankId: tank.id })}
-                                  className="p-1 rounded bg-elevated hover:bg-accent border border-border-subtle text-ink-secondary hover:text-ink-primary"
-                                  title="Edit Tangki"
-                                >
-                                  <Edit3 className="w-3 h-3" />
-                                </button>
-                              )}
-                              {onDeleteTank && (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setDeleteConfirmation({
-                                      type: 'TANK',
-                                      id: tank.id,
-                                      name: tank.name,
-                                      details: `${tank.code} · ${tank.capacityKg} kg`
-                                    })
-                                  }
-                                  className="p-1 rounded bg-elevated hover:bg-tint-rose border border-border-subtle text-ink-secondary hover:text-ink-rose"
-                                  title="Hapus Tangki"
-                                >
-                                  <Trash2 className="w-3 h-3" />
-                                </button>
-                              )}
-                            </div>
+                            {isSuperAdmin ? (
+                              <div className="inline-flex items-center gap-1">
+                                {onUpdateTank && (
+                                  <button
+                                    type="button"
+                                    onClick={() => openBomPopup('EDIT_TANK', { tankId: tank.id })}
+                                    className="p-1 rounded bg-elevated hover:bg-accent border border-border-subtle text-ink-secondary hover:text-ink-primary"
+                                    title="Edit Tangki"
+                                  >
+                                    <Edit3 className="w-3 h-3" />
+                                  </button>
+                                )}
+                                {onDeleteTank && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setDeleteConfirmation({
+                                        type: 'TANK',
+                                        id: tank.id,
+                                        name: tank.name,
+                                        details: `${tank.code} · ${tank.capacityKg} kg`
+                                      })
+                                    }
+                                    className="p-1 rounded bg-elevated hover:bg-tint-rose border border-border-subtle text-ink-secondary hover:text-ink-rose"
+                                    title="Hapus Tangki"
+                                  >
+                                    <Trash2 className="w-3 h-3" />
+                                  </button>
+                                )}
+                              </div>
+                            ) : (
+                              <span className="text-[10px] font-mono text-ink-muted">Read-Only</span>
+                            )}
                           </td>
                         </tr>
                       );
@@ -1981,19 +2348,21 @@ export const MasterBOMView: React.FC<MasterBOMViewProps> = ({
                 <Building className="w-3.5 h-3.5" />
                 <span>Management ({state.registeredManagement?.length || 0})</span>
               </button>
-              <button
-                type="button"
-                onClick={() => setActiveUserTab('SECURITY')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition ${
-                  activeUserTab === 'SECURITY' ? 'bg-amber-500 text-slate-950' : 'text-ink-secondary hover:bg-elevated'
-                }`}
-              >
-                <Lock className="w-3.5 h-3.5" />
-                <span>Keamanan PIN</span>
-              </button>
+              {isSuperAdmin && (
+                <button
+                  type="button"
+                  onClick={() => setActiveUserTab('SECURITY')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition ${
+                    activeUserTab === 'SECURITY' ? 'bg-amber-500 text-slate-950' : 'text-ink-secondary hover:bg-elevated'
+                  }`}
+                >
+                  <Lock className="w-3.5 h-3.5" />
+                  <span>Keamanan PIN</span>
+                </button>
+              )}
             </div>
 
-            {onOpenUserManagement && (
+            {isSuperAdmin && onOpenUserManagement && (
               <button
                 type="button"
                 onClick={onOpenUserManagement}
@@ -2040,14 +2409,16 @@ export const MasterBOMView: React.FC<MasterBOMViewProps> = ({
                   </select>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => setIsOperatorFormOpen(prev => !prev)}
-                  className="px-3 py-1.5 rounded-lg bg-tint-cyan border border-tint-cyan-border text-brand text-xs font-semibold flex items-center gap-1"
-                >
-                  <UserPlus className="w-3.5 h-3.5" />
-                  <span>{isOperatorFormOpen ? 'Tutup Form' : '+ Tambah Operator'}</span>
-                </button>
+                {isSuperAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => setIsOperatorFormOpen(prev => !prev)}
+                    className="px-3 py-1.5 rounded-lg bg-tint-cyan border border-tint-cyan-border text-brand text-xs font-semibold flex items-center gap-1"
+                  >
+                    <UserPlus className="w-3.5 h-3.5" />
+                    <span>{isOperatorFormOpen ? 'Tutup Form' : '+ Tambah Operator'}</span>
+                  </button>
+                )}
               </div>
 
               {isOperatorFormOpen && (
@@ -2159,35 +2530,39 @@ export const MasterBOMView: React.FC<MasterBOMViewProps> = ({
                             </span>
                           </td>
                           <td className="px-3 text-right whitespace-nowrap">
-                            <div className="inline-flex items-center gap-1.5">
-                              {onUpdateOperator && (
+                            {isSuperAdmin ? (
+                              <div className="inline-flex items-center gap-1.5">
+                                {onUpdateOperator && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      onUpdateOperator(op.id, {
+                                        status: op.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE'
+                                      })
+                                    }
+                                    className="px-2 py-0.5 rounded bg-elevated border border-border-strong text-[10px] font-semibold text-ink-secondary hover:text-ink-primary"
+                                  >
+                                    {op.status === 'ACTIVE' ? 'Nonaktifkan' : 'Aktifkan'}
+                                  </button>
+                                )}
                                 <button
                                   type="button"
                                   onClick={() =>
-                                    onUpdateOperator(op.id, {
-                                      status: op.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE'
+                                    setDeleteConfirmation({
+                                      type: 'OPERATOR',
+                                      id: op.id,
+                                      name: op.name,
+                                      details: `NIK: ${op.nik} · ${op.assignedLine}`
                                     })
                                   }
-                                  className="px-2 py-0.5 rounded bg-elevated border border-border-strong text-[10px] font-semibold text-ink-secondary hover:text-ink-primary"
+                                  className="p-1 rounded bg-elevated hover:bg-tint-rose border border-border-subtle text-ink-secondary hover:text-ink-rose"
                                 >
-                                  {op.status === 'ACTIVE' ? 'Nonaktifkan' : 'Aktifkan'}
+                                  <Trash2 className="w-3 h-3" />
                                 </button>
-                              )}
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setDeleteConfirmation({
-                                    type: 'OPERATOR',
-                                    id: op.id,
-                                    name: op.name,
-                                    details: `NIK: ${op.nik} · ${op.assignedLine}`
-                                  })
-                                }
-                                className="p-1 rounded bg-elevated hover:bg-tint-rose border border-border-subtle text-ink-secondary hover:text-ink-rose"
-                              >
-                                <Trash2 className="w-3 h-3" />
-                              </button>
-                            </div>
+                              </div>
+                            ) : (
+                              <span className="text-[10px] font-mono text-ink-muted">Read-Only</span>
+                            )}
                           </td>
                         </tr>
                       ))}
@@ -2222,14 +2597,16 @@ export const MasterBOMView: React.FC<MasterBOMViewProps> = ({
                   </select>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => setIsManagementFormOpen(prev => !prev)}
-                  className="px-3 py-1.5 rounded-lg bg-tint-indigo border border-tint-indigo-border text-ink-indigo text-xs font-semibold flex items-center gap-1"
-                >
-                  <UserPlus className="w-3.5 h-3.5" />
-                  <span>{isManagementFormOpen ? 'Tutup Form' : '+ Tambah Management'}</span>
-                </button>
+                {isSuperAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => setIsManagementFormOpen(prev => !prev)}
+                    className="px-3 py-1.5 rounded-lg bg-tint-indigo border border-tint-indigo-border text-ink-indigo text-xs font-semibold flex items-center gap-1"
+                  >
+                    <UserPlus className="w-3.5 h-3.5" />
+                    <span>{isManagementFormOpen ? 'Tutup Form' : '+ Tambah Management'}</span>
+                  </button>
+                )}
               </div>
 
               {isManagementFormOpen && (
@@ -2319,32 +2696,37 @@ export const MasterBOMView: React.FC<MasterBOMViewProps> = ({
                           <td className="px-2.5 text-center">
                             <button
                               type="button"
-                              onClick={() => onToggleManagementAccess && onToggleManagementAccess(mgt.id, !mgt.hasViewAccess)}
+                              disabled={!isSuperAdmin}
+                              onClick={() => isSuperAdmin && onToggleManagementAccess && onToggleManagementAccess(mgt.id, !mgt.hasViewAccess)}
                               className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded text-[10px] font-bold border ${
                                 mgt.hasViewAccess
                                   ? 'bg-tint-emerald text-ink-emerald border-tint-emerald-border'
                                   : 'bg-tint-rose text-ink-rose border-tint-rose-border'
-                              }`}
+                              } ${!isSuperAdmin ? 'opacity-70 cursor-not-allowed' : ''}`}
                             >
                               {mgt.hasViewAccess ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
                               <span>{mgt.hasViewAccess ? 'Aktif' : 'Dicabut'}</span>
                             </button>
                           </td>
                           <td className="px-3 text-right">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setDeleteConfirmation({
-                                  type: 'MANAGEMENT',
-                                  id: mgt.id,
-                                  name: mgt.name,
-                                  details: `${mgt.title} · ${mgt.email}`
-                                })
-                              }
-                              className="p-1 rounded bg-elevated hover:bg-tint-rose border border-border-subtle text-ink-secondary hover:text-ink-rose"
-                            >
-                              <Trash2 className="w-3 h-3" />
-                            </button>
+                            {isSuperAdmin ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setDeleteConfirmation({
+                                    type: 'MANAGEMENT',
+                                    id: mgt.id,
+                                    name: mgt.name,
+                                    details: `${mgt.title} · ${mgt.email}`
+                                  })
+                                }
+                                className="p-1 rounded bg-elevated hover:bg-tint-rose border border-border-subtle text-ink-secondary hover:text-ink-rose"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </button>
+                            ) : (
+                              <span className="text-[10px] font-mono text-ink-muted">Read-Only</span>
+                            )}
                           </td>
                         </tr>
                       ))}
@@ -2354,7 +2736,7 @@ export const MasterBOMView: React.FC<MasterBOMViewProps> = ({
             </div>
           )}
 
-          {activeUserTab === 'SECURITY' && (
+          {isSuperAdmin && activeUserTab === 'SECURITY' && (
             <div className="max-w-lg bg-surface border border-border-subtle rounded-2xl p-5 space-y-4">
               <div className="flex items-center gap-2.5">
                 <div className="p-2 rounded-xl bg-tint-amber text-ink-amber border border-tint-amber-border">
@@ -2406,7 +2788,7 @@ export const MasterBOMView: React.FC<MasterBOMViewProps> = ({
       {/* UNIFIED QUICK-ACTION LAUNCHER & DYNAMIC FORM POPUP MODAL              */}
       {/* ===================================================================== */}
       <BomActionPopupModal
-        open={bomPopupOpen}
+        open={isSuperAdmin && bomPopupOpen}
         onOpenChange={setBomPopupOpen}
         state={state}
         initialAction={bomPopupAction}
@@ -2428,6 +2810,99 @@ export const MasterBOMView: React.FC<MasterBOMViewProps> = ({
         onOpenImportModal={handleOpenImportModalByKey}
         showToast={showToast}
       />
+
+      {/* Clone / Duplikasi Konfigurasi SKU BOM Modal */}
+      <Dialog.Root open={!!cloneSourceSku} onOpenChange={(open) => !open && setCloneSourceSku(null)}>
+        <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs" />
+          <Dialog.Content className="fixed left-1/2 top-1/2 z-50 -translate-x-1/2 -translate-y-1/2 w-[94vw] max-w-md bg-surface border border-border-strong rounded-2xl p-5 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-border-subtle pb-3">
+              <div>
+                <Dialog.Title className="font-bold text-ink-primary text-sm flex items-center gap-2">
+                  <Copy className="w-4 h-4 text-brand" />
+                  <span>Duplikasi / Clone Konfigurasi SKU</span>
+                </Dialog.Title>
+                <Dialog.Description className="text-[11px] text-ink-secondary mt-0.5">
+                  Menyalin seluruh pohon BOM, routing mesin, &amp; tangki dari{' '}
+                  <strong>{cloneSourceSku?.code ? `[${cloneSourceSku.code}] ` : ''}{cloneSourceSku?.name}</strong>
+                </Dialog.Description>
+              </div>
+              <Dialog.Close asChild>
+                <button type="button" className="p-1.5 rounded-lg bg-elevated text-ink-secondary hover:text-ink-primary">
+                  <X className="w-4 h-4" />
+                </button>
+              </Dialog.Close>
+            </div>
+            <form onSubmit={handleConfirmCloneSku} className="space-y-3 text-xs">
+              <div>
+                <label className="block text-ink-secondary font-semibold mb-1">Kode SKU Baru *</label>
+                <input
+                  type="text"
+                  required
+                  value={cloneCode}
+                  onChange={(e) => setCloneCode(e.target.value)}
+                  placeholder="Contoh: FG-BISK-V2"
+                  className="w-full bg-elevated border border-border-strong rounded-xl px-3 py-2 text-brand font-mono font-bold"
+                />
+              </div>
+              <div>
+                <label className="block text-ink-secondary font-semibold mb-1">Nama Varian Produk Baru *</label>
+                <input
+                  type="text"
+                  required
+                  value={cloneName}
+                  onChange={(e) => setCloneName(e.target.value)}
+                  placeholder="Contoh: Biskuit Cokelat Varian 2"
+                  className="w-full bg-elevated border border-border-strong rounded-xl px-3 py-2 text-ink-primary font-semibold"
+                />
+              </div>
+              <div>
+                <label className="block text-ink-secondary font-semibold mb-1">Status Awal Siklus BOM</label>
+                <div className="grid grid-cols-2 gap-2">
+                  {(['DRAFT', 'ACTIVE'] as const).map(st => (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => setCloneStatus(st)}
+                      className={`px-3 py-2 rounded-xl border text-xs font-mono font-bold transition ${
+                        cloneStatus === st
+                          ? st === 'DRAFT'
+                            ? 'bg-tint-amber border-tint-amber-border text-ink-amber'
+                            : 'bg-tint-emerald border-tint-emerald-border text-ink-emerald'
+                          : 'bg-elevated border-border-subtle text-ink-secondary'
+                      }`}
+                    >
+                      {st === 'DRAFT' ? 'DRAFT (Rancangan)' : 'ACTIVE (Langsung Aktif)'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <label className="block text-ink-secondary font-semibold mb-1">Catatan Audit Trail</label>
+                <input
+                  type="text"
+                  value={cloneReason}
+                  onChange={(e) => setCloneReason(e.target.value)}
+                  placeholder="Alasan duplikasi varian..."
+                  className="w-full bg-elevated border border-border-strong rounded-xl px-3 py-2 text-ink-primary"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2 border-t border-border-subtle">
+                <button
+                  type="button"
+                  onClick={() => setCloneSourceSku(null)}
+                  className="px-4 py-2 rounded-xl bg-elevated text-ink-secondary font-semibold"
+                >
+                  Batal
+                </button>
+                <button type="submit" className="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold">
+                  Duplikasi SKU BOM
+                </button>
+              </div>
+            </form>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
 
       {/* Edit Takaran Material Modal */}
       <Dialog.Root open={!!editingRecipeItem} onOpenChange={(open) => !open && setEditingRecipeItem(null)}>
@@ -2589,7 +3064,11 @@ export const MasterBOMView: React.FC<MasterBOMViewProps> = ({
         availableWips={state.master.wips}
         availableMaterials={state.master.materials}
         existingRecipes={state.master.recipes || []}
+        master={state.master}
         onImportRecipes={(newRecipes, mode) => onImportRecipes && onImportRecipes(newRecipes, mode)}
+        onImportBomRoutings={onImportBomRoutings}
+        initialImportKind={recipeImportKind}
+        canEdit={isSuperAdmin}
         showToast={showToast}
       />
 

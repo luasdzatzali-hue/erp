@@ -470,10 +470,10 @@ export function toTransactionDocFromTankLog(
   return normalizeTransactionDoc({
     id: log.id,
     type: 'TANK_LOG',
-    timestamp: normalizeTimestampIso(log.timestamp),
+    timestamp: normalizeTimestampIso(log.timestamp, log.date),
     actorEmail: resolveActorEmail(actorEmail),
     payload: log as unknown as Record<string, unknown>,
-    shift: null,
+    shift: normalizeShiftValue(log.shift),
     skuCode: normalizeSkuCode(log.skuName, log.batchCode || '')
   });
 }

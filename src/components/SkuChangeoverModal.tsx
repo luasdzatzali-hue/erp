@@ -11,6 +11,7 @@ import {
   User
 } from 'lucide-react';
 import { SKU, ChangeoverType, ShiftNumber } from '../types';
+import { isSkuActiveForFloor } from '../utils/roleAccess';
 import { getCurrentShift } from '../utils/shifts';
 
 interface SkuChangeoverModalProps {
@@ -73,8 +74,9 @@ export const SkuChangeoverModal: React.FC<SkuChangeoverModalProps> = ({
   showToast
 }) => {
   const currentShift = getCurrentShift();
+  const activeSkus = availableSkus.filter(isSkuActiveForFloor);
   const [selectedSkuId, setSelectedSkuId] = useState<string>(
-    availableSkus.find(s => s.id !== currentSkuId)?.id || availableSkus[0]?.id || ''
+    activeSkus.find(s => s.id !== currentSkuId)?.id || activeSkus[0]?.id || ''
   );
   const [changeoverType, setChangeoverType] = useState<ChangeoverType>('MINOR');
   const [estimatedMinutes, setEstimatedMinutes] = useState<string>('20');
@@ -157,7 +159,7 @@ export const SkuChangeoverModal: React.FC<SkuChangeoverModalProps> = ({
               required
               className="w-full bg-canvas border border-border-strong rounded-xl px-3.5 py-2.5 text-ink-primary font-medium focus:outline-none focus:border-accent-primary shadow-xs"
             >
-              {availableSkus
+              {activeSkus
                 .filter(s => s.id !== currentSkuId)
                 .map(sku => (
                   <option key={sku.id} value={sku.id}>

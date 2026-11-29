@@ -15,6 +15,11 @@ import {
   reconcileMaterialBomVariance,
   MaterialBomVarianceResult
 } from './productionReconcile';
+import {
+  BottleneckCycleTimeResult,
+  getBottleneckCycleTime,
+  getExplicitBomNodesForSku
+} from './bomExplosionEngine';
 
 export interface SixBigLossCategoryMeta {
   key: SixBigLossCategory;
@@ -404,6 +409,7 @@ export interface LineShiftOeeResult {
   sixBigLossesBreakdown: SixBigLossesBreakdown;
   sixBigLossesPareto: SixBigLossParetoItem[];
   snapshot: ShiftOeeSnapshotDoc;
+  bottleneckInfo?: BottleneckCycleTimeResult | null;
 }
 
 function round1(n: number): number {
@@ -882,6 +888,71 @@ function collectRelatedMachineIdsForLine(
   return machineIds;
 }
 
+export interface ShiftTankAuditSummary {
+  auditCount: number;
+  auditedTankCount: number;
+  totalShrinkageKg: number;
+  totalSurplusKg: number;
+  netVarianceKg: number;
+}
+
+/**
+ * Merangkum selisih hasil Audit Fisik Tangki WIP (CALIBRATION logs) per tanggal, shift, dan opsional line.
+ * Selisih negatif (susut fisik) dihitung sebagai Reduced Yield Loss di OEE Quality.
+ */
+export function summarizeShiftTankAuditVariance(
+  state: AppState,
+  dateStr: string,
+  shift: ShiftNumber,
+  lineId?: string
+): ShiftTankAuditSummary {
+  const tanks = state.master.tanks || [];
+  const lineScopedTankIds = lineId
+    ? new Set(
+        tanks
+          .filter(t => (t.assignedLineIds || []).includes(lineId))
+          .map(t => t.id)
+      )
+    : null;
+
+  const matchingLogs = (state.transactions.tankLogs || []).filter(tl => {
+    if (tl.type !== 'CALIBRATION') return false;
+    const tlDate = tl.date || tl.timestamp.slice(0, 10);
+    if (tlDate !== dateStr) return false;
+    const tlShift = tl.shift || getShiftFromTime(tl.timestamp).shift;
+    if (tlShift !== shift) return false;
+    if (lineId && lineId !== 'ALL') {
+      if (tl.lineId) return tl.lineId === lineId;
+      if (lineScopedTankIds && lineScopedTankIds.size > 0) {
+        return lineScopedTankIds.has(tl.tankId);
+      }
+    }
+    return true;
+  });
+
+  const auditedTankIds = new Set<string>();
+  let totalShrinkageKg = 0;
+  let totalSurplusKg = 0;
+
+  for (const tl of matchingLogs) {
+    auditedTankIds.add(tl.tankId);
+    const delta = Number(tl.amountKg) || 0;
+    if (delta < 0) {
+      totalShrinkageKg += Math.abs(delta);
+    } else if (delta > 0) {
+      totalSurplusKg += delta;
+    }
+  }
+
+  return {
+    auditCount: matchingLogs.length,
+    auditedTankCount: auditedTankIds.size,
+    totalShrinkageKg: round3(totalShrinkageKg),
+    totalSurplusKg: round3(totalSurplusKg),
+    netVarianceKg: round3(totalSurplusKg - totalShrinkageKg)
+  };
+}
+
 export function calculateLineShiftOee(params: {
   state: AppState;
   lineId: string;
@@ -955,7 +1026,16 @@ export function calculateLineShiftOee(params: {
     sku?.name ||
     lineCartonLogs[0]?.skuName ||
     '-';
+  const skuBomNodes = getExplicitBomNodesForSku(
+    resolvedSkuId,
+    state.master.skus,
+    state.master.bomRoutings
+  );
+  const bomBottleneck = skuBomNodes.length > 0 ? getBottleneckCycleTime(skuBomNodes) : null;
   const targetPerHour =
+    (bomBottleneck && bomBottleneck.hasProductionLineNodes && bomBottleneck.bottleneckCapacityPerHour > 0
+      ? bomBottleneck.bottleneckCapacityPerHour
+      : undefined) ||
     (latestRun?.skuId === resolvedSkuId ? latestRun?.targetPerHour : undefined) ||
     sku?.targetHour ||
     500;
@@ -1098,8 +1178,13 @@ export function calculateLineShiftOee(params: {
   const tankScrapKg = (state.transactions.tankLogs || [])
     .filter(tl => {
       if (tl.type !== 'CALIBRATION' || (tl.amountKg || 0) >= 0) return false;
-      if (tl.timestamp.slice(0, 10) !== dateStr) return false;
-      if (getShiftFromTime(tl.timestamp).shift !== shift) return false;
+      const tlDate = tl.date || tl.timestamp.slice(0, 10);
+      if (tlDate !== dateStr) return false;
+      const tlShift = tl.shift || getShiftFromTime(tl.timestamp).shift;
+      if (tlShift !== shift) return false;
+      if (tl.lineId) {
+        return matchesLine(lineId, line?.name, tl.lineId, tl.lineName);
+      }
       return linkedTankIds.has(tl.tankId) || (tl.wipId ? linkedWipIds.has(tl.wipId) : false);
     })
     .reduce((sum, tl) => sum + Math.abs(tl.amountKg || 0), 0);
@@ -1227,7 +1312,8 @@ export function calculateLineShiftOee(params: {
     qualityDetail,
     sixBigLossesBreakdown,
     sixBigLossesPareto,
-    snapshot
+    snapshot,
+    bottleneckInfo: bomBottleneck
   };
 }
 
@@ -1503,6 +1589,18 @@ function hasShiftActivity(state: AppState, dateStr: string, shift: ShiftNumber, 
         rej.date === dateStr &&
         rej.shift === shift &&
         (rej.stationType !== 'LINE' || matchLine(rej.lineId, rej.lineName))
+    )
+  ) {
+    return true;
+  }
+
+  if (
+    (state.transactions.tankLogs || []).some(
+      tl =>
+        tl.type === 'CALIBRATION' &&
+        (tl.date || tl.timestamp.slice(0, 10)) === dateStr &&
+        (tl.shift || getShiftFromTime(tl.timestamp).shift) === shift &&
+        (!tl.lineId || matchLine(tl.lineId, tl.lineName))
     )
   ) {
     return true;

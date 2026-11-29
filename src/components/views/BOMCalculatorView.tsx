@@ -19,6 +19,7 @@ import {
   WEEKLY_PLAN_DAYS
 } from '../../utils/weeklyPlanningParser';
 import { ceilSafe, detectMaterialPackageConfig, hasDecimalPart } from '../../utils/orderRounding';
+import { isSkuActiveForFloor } from '../../utils/roleAccess';
 import { resolveProductionLineForItem } from '../../utils/lineResolver';
 
 interface BOMCalculatorViewProps {
@@ -34,7 +35,13 @@ export const BOMCalculatorView: React.FC<BOMCalculatorViewProps> = ({
   onQuickGenerateRequest,
   showToast
 }) => {
-  const [selectedSkuId, setSelectedSkuId] = useState(state.master.skus[0]?.id || '');
+  const activeFloorSkus = useMemo(
+    () => state.master.skus.filter(isSkuActiveForFloor),
+    [state.master.skus]
+  );
+  const [selectedSkuId, setSelectedSkuId] = useState(
+    () => state.master.skus.find(isSkuActiveForFloor)?.id || state.master.skus[0]?.id || ''
+  );
   const [cartonTarget, setCartonTarget] = useState<number>(500);
   const [roundUpOrders, setRoundUpOrders] = useState<boolean>(true);
   const [planShiftScope, setPlanShiftScope] = useState<'ALL' | ShiftNumber>('ALL');
@@ -394,7 +401,7 @@ export const BOMCalculatorView: React.FC<BOMCalculatorViewProps> = ({
               onChange={(e) => setSelectedSkuId(e.target.value)}
               className="w-full bg-elevated border border-border-strong rounded-xl px-3 py-2 text-ink-primary font-medium focus:outline-none focus:border-indigo-500"
             >
-              {state.master.skus.map(s => (
+              {activeFloorSkus.map(s => (
                 <option key={s.id} value={s.id}>
                   {s.name} {s.isKite ? '⭐ (KITE Ekspor)' : '(Domestik)'} - {s.cartonWeightKg.toFixed(4)} kg/ktn
                 </option>

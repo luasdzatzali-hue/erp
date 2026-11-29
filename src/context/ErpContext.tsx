@@ -9,6 +9,14 @@ import {
 import { enforceHttpsTransport } from '../utils/security';
 import { getCurrentShift } from '../utils/shifts';
 import {
+  canRoleToggleUiMode,
+  DESKTOP_ADMIN_BREAKPOINT_PX,
+  getViewportWidthSafe,
+  OperatorSpokeId,
+  resolveDefaultUiMode,
+  UiMode
+} from '../utils/uiMode';
+import {
   calculateShiftAllLinesOee,
   LineShiftOeeResult,
   ShiftAllLinesOeeSummary
@@ -114,6 +122,63 @@ function useErpController() {
     showToast
   });
 
+  // Dual-Mode UX State ('operator' Hub-and-Spoke vs 'admin' Desktop Command Center)
+  const effectiveUserRole = firebaseSync.effectiveRole.role;
+  const canToggleUiMode = canRoleToggleUiMode(effectiveUserRole);
+  const hasManualUiModeOverrideRef = useRef(false);
+  const [uiMode, setUiModeState] = useState<UiMode>(() =>
+    resolveDefaultUiMode(effectiveUserRole, getViewportWidthSafe())
+  );
+  const [activeOperatorSpoke, setActiveOperatorSpoke] = useState<OperatorSpokeId>(null);
+
+  useEffect(() => {
+    hasManualUiModeOverrideRef.current = false;
+    setActiveOperatorSpoke(null);
+    setUiModeState(resolveDefaultUiMode(effectiveUserRole, getViewportWidthSafe()));
+  }, [effectiveUserRole, state.isAuthenticated]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    let lastIsDesktop = window.innerWidth >= DESKTOP_ADMIN_BREAKPOINT_PX;
+    const handleResize = () => {
+      const nextIsDesktop = window.innerWidth >= DESKTOP_ADMIN_BREAKPOINT_PX;
+      if (nextIsDesktop !== lastIsDesktop) {
+        lastIsDesktop = nextIsDesktop;
+        if (!hasManualUiModeOverrideRef.current || !canToggleUiMode) {
+          setUiModeState(resolveDefaultUiMode(effectiveUserRole, window.innerWidth));
+        }
+      }
+    };
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, [effectiveUserRole, canToggleUiMode]);
+
+  const setUiMode = useCallback(
+    (nextMode: UiMode) => {
+      if (!canToggleUiMode && nextMode === 'admin') {
+        return;
+      }
+      hasManualUiModeOverrideRef.current = true;
+      if (nextMode === 'admin') {
+        setActiveOperatorSpoke(null);
+      }
+      setUiModeState(nextMode);
+    },
+    [canToggleUiMode]
+  );
+
+  const toggleUiMode = useCallback(() => {
+    if (!canToggleUiMode) return;
+    hasManualUiModeOverrideRef.current = true;
+    setUiModeState(prev => {
+      const next = prev === 'operator' ? 'admin' : 'operator';
+      if (next === 'admin') {
+        setActiveOperatorSpoke(null);
+      }
+      return next;
+    });
+  }, [canToggleUiMode]);
+
   useEffect(() => {
     clearAlarmRef.current = () => {
       productionTransactions.setAlarmWipBatch(null);
@@ -121,7 +186,11 @@ function useErpController() {
   }, [productionTransactions.setAlarmWipBatch]);
 
   useEffect(() => {
-    return registerLogoutUiReset(sessionUi.resetAllUiOnLogout);
+    return registerLogoutUiReset(() => {
+      hasManualUiModeOverrideRef.current = false;
+      setActiveOperatorSpoke(null);
+      sessionUi.resetAllUiOnLogout();
+    });
   }, [registerLogoutUiReset, sessionUi.resetAllUiOnLogout]);
 
   const currentLiveShift = getCurrentShift();
@@ -169,6 +238,12 @@ function useErpController() {
     transactions: state.transactions,
     liveOeeSummary,
     liveOeeByLineId,
+    uiMode,
+    setUiMode,
+    toggleUiMode,
+    canToggleUiMode,
+    activeOperatorSpoke,
+    setActiveOperatorSpoke,
     showToast,
     registerLogoutUiReset,
     ...firebaseSync,

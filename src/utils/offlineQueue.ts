@@ -4,6 +4,7 @@ export type OfflineQueueItemType =
   | 'OEE_SNAPSHOT'
   | 'AUDIT_LOG'
   | 'IIOT_TELEMETRY'
+  | 'TANK_HANDOVER'
   | 'SECTION_SYNC';
 
 export interface OfflineQueueItem {

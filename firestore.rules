@@ -232,12 +232,16 @@ service cloud.firestore {
         data.skuCode is string && data.skuCode.size() <= 128;
     }
 
+    function isNum(val) {
+      return val is int || val is float;
+    }
+
     function isValidSblBucket(bucket) {
       return bucket is map &&
         bucket.keys().hasAll(['minutes', 'lossKg']) &&
         bucket.keys().hasOnly(['minutes', 'lossKg']) &&
-        bucket.minutes is number && bucket.minutes >= 0 && bucket.minutes <= 1440 &&
-        bucket.lossKg is number && bucket.lossKg >= 0 && bucket.lossKg <= 1000000;
+        isNum(bucket.minutes) && bucket.minutes >= 0 && bucket.minutes <= 1440 &&
+        isNum(bucket.lossKg) && bucket.lossKg >= 0 && bucket.lossKg <= 1000000;
     }
 
     function isValidSixBigLossesBreakdown(bd) {
@@ -314,18 +318,18 @@ service cloud.firestore {
         isValidId(data.lineId) && data.lineId.size() <= 64 &&
         (!('lineName' in data) || (data.lineName is string && data.lineName.size() <= 120)) &&
         data.skuCode is string && data.skuCode.size() >= 1 && data.skuCode.size() <= 64 &&
-        data.availability is number && data.availability >= 0 && data.availability <= 100 &&
-        data.performance is number && data.performance >= 0 && data.performance <= 100 &&
-        data.quality is number && data.quality >= 0 && data.quality <= 100 &&
-        data.oeeScore is number && data.oeeScore >= 0 && data.oeeScore <= 100 &&
+        isNum(data.availability) && data.availability >= 0 && data.availability <= 100 &&
+        isNum(data.performance) && data.performance >= 0 && data.performance <= 100 &&
+        isNum(data.quality) && data.quality >= 0 && data.quality <= 100 &&
+        isNum(data.oeeScore) && data.oeeScore >= 0 && data.oeeScore <= 100 &&
         isValidSixBigLossesBreakdown(data.sixBigLossesBreakdown) &&
-        data.materialVariancePct is number && data.materialVariancePct >= -100 && data.materialVariancePct <= 10000 &&
-        (!('plannedProductionTimeMinutes' in data) || (data.plannedProductionTimeMinutes is number && data.plannedProductionTimeMinutes >= 0 && data.plannedProductionTimeMinutes <= 1440)) &&
-        (!('operatingTimeMinutes' in data) || (data.operatingTimeMinutes is number && data.operatingTimeMinutes >= 0 && data.operatingTimeMinutes <= 1440)) &&
-        (!('totalOutputCartons' in data) || (data.totalOutputCartons is int && data.totalOutputCartons >= 0 && data.totalOutputCartons <= 10000000)) &&
-        (!('goodOutputCartons' in data) || (data.goodOutputCartons is number && data.goodOutputCartons >= 0 && data.goodOutputCartons <= 10000000)) &&
-        (!('standardBomMaterialKg' in data) || (data.standardBomMaterialKg is number && data.standardBomMaterialKg >= 0 && data.standardBomMaterialKg <= 10000000)) &&
-        (!('actualMaterialUsedKg' in data) || (data.actualMaterialUsedKg is number && data.actualMaterialUsedKg >= 0 && data.actualMaterialUsedKg <= 10000000)) &&
+        isNum(data.materialVariancePct) && data.materialVariancePct >= -100 && data.materialVariancePct <= 10000 &&
+        (!('plannedProductionTimeMinutes' in data) || (isNum(data.plannedProductionTimeMinutes) && data.plannedProductionTimeMinutes >= 0 && data.plannedProductionTimeMinutes <= 1440)) &&
+        (!('operatingTimeMinutes' in data) || (isNum(data.operatingTimeMinutes) && data.operatingTimeMinutes >= 0 && data.operatingTimeMinutes <= 1440)) &&
+        (!('totalOutputCartons' in data) || (isNum(data.totalOutputCartons) && data.totalOutputCartons >= 0 && data.totalOutputCartons <= 10000000)) &&
+        (!('goodOutputCartons' in data) || (isNum(data.goodOutputCartons) && data.goodOutputCartons >= 0 && data.goodOutputCartons <= 10000000)) &&
+        (!('standardBomMaterialKg' in data) || (isNum(data.standardBomMaterialKg) && data.standardBomMaterialKg >= 0 && data.standardBomMaterialKg <= 10000000)) &&
+        (!('actualMaterialUsedKg' in data) || (isNum(data.actualMaterialUsedKg) && data.actualMaterialUsedKg >= 0 && data.actualMaterialUsedKg <= 10000000)) &&
         data.updatedAt is timestamp &&
         isValidId(data.updatedByUid);
     }
@@ -363,8 +367,8 @@ service cloud.firestore {
         (!('skuCode' in data) || (data.skuCode is string && data.skuCode.size() <= 64)) &&
         data.status in ['RUNNING', 'STOP', 'IDLE', 'FAULT'] &&
         data.pulseCount is int && data.pulseCount >= 0 && data.pulseCount <= 1000000 &&
-        data.cycleTimeSec is number && data.cycleTimeSec >= 0 && data.cycleTimeSec <= 86400 &&
-        (!('idleMinutes' in data) || (data.idleMinutes is number && data.idleMinutes >= 0 && data.idleMinutes <= 1440)) &&
+        isNum(data.cycleTimeSec) && data.cycleTimeSec >= 0 && data.cycleTimeSec <= 86400 &&
+        (!('idleMinutes' in data) || (isNum(data.idleMinutes) && data.idleMinutes >= 0 && data.idleMinutes <= 1440)) &&
         data.recordedAt is string && data.recordedAt.size() >= 1 && data.recordedAt.size() <= 64 &&
         data.receivedAt is timestamp &&
         isValidId(data.sourceUid);

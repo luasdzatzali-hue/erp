@@ -373,7 +373,14 @@ export function useFirebaseSyncManager({
   const syncShiftOeeSnapshot = useCallback(
     (options?: { dateStr?: string; shift?: ShiftNumber; lineId?: string }) => {
       const currentState = stateRef.current;
-      if (currentState.currentUserRole === 'MANAGEMENT') return;
+      if (
+        setupStatus !== 'ready' ||
+        !(auth.currentUser || firebaseUser) ||
+        !currentState.cloudOwnerUid ||
+        currentState.currentUserRole === 'MANAGEMENT'
+      ) {
+        return;
+      }
       const dateStr = options?.dateStr || new Date().toISOString().slice(0, 10);
       const shift = options?.shift || getCurrentShift().shift;
       void saveShiftOeeSnapshot({
@@ -381,9 +388,13 @@ export function useFirebaseSyncManager({
         dateStr,
         shift,
         lineId: options?.lineId
+      }).catch(err => {
+        if (!isQuotaExceededError(err)) {
+          console.warn('Shift OEE snapshot background sync warning:', err);
+        }
       });
     },
-    [stateRef]
+    [setupStatus, firebaseUser, stateRef]
   );
 
   const getBufferedAutoTxDocs = useCallback((): Map<string, WorkspaceTransactionDoc> => {

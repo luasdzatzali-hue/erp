@@ -29,6 +29,7 @@ import {
 } from '../../../types';
 import { useErp } from '../../../context/ErpContext';
 import { calculateStockBalances } from '../../../utils/storage';
+import { isSkuActiveForFloor } from '../../../utils/roleAccess';
 import { getCurrentShift, ShiftNumber } from '../../../utils/shifts';
 import { formatPauseDurationMs, SuggestedWipsFromScanState } from './utils';
 
@@ -612,7 +613,7 @@ export const PemakaianFormSection: React.FC<PemakaianFormSectionProps> = ({
                   className="w-full bg-elevated border border-border-strong rounded-xl px-3 py-2 text-ink-primary focus:outline-none focus:border-purple-500 text-xs"
                 >
                   <option value="">-- Semua / Pilih SKU --</option>
-                  {state.master.skus.map(s => (
+                  {state.master.skus.filter(isSkuActiveForFloor).map(s => (
                     <option key={s.id} value={s.id}>
                       {s.name} {s.isKite ? '(KITE Ekspor)' : '(Domestik)'}
                     </option>

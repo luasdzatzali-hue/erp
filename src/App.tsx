@@ -25,6 +25,7 @@ const GoogleSheetsSyncView = lazy(() => import('./components/views/GoogleSheetsS
 const AdminPortalView = lazy(() => import('./components/views/AdminPortalView').then(m => ({ default: m.AdminPortalView })));
 const LineStationMonitorView = lazy(() => import('./components/views/LineStationMonitorView').then(m => ({ default: m.LineStationMonitorView })));
 const CkStationMonitorView = lazy(() => import('./components/views/CkStationMonitorView').then(m => ({ default: m.CkStationMonitorView })));
+const OperatorHubView = lazy(() => import('./components/views/operator/OperatorHubView').then(m => ({ default: m.OperatorHubView })));
 const ContactSection = lazy(() => import('@/components/ui/contact').then(m => ({ default: m.ContactSection })));
 
 export default function App() {
@@ -113,28 +114,32 @@ export default function App() {
     );
   }
 
-  // 3. MAIN WORKSPACE SHELL (SIDEBAR, HEADER, STEPPER, COMMAND PALETTE, ACTIVE VIEW & MODAL MANAGER)
+  const isOperatorMode = erp.uiMode === 'operator';
+
+  // 3. MAIN WORKSPACE SHELL (DUAL-MODE: OPERATOR HUB-AND-SPOKE VS ADMIN DESKTOP COMMAND CENTER)
   return (
     <>
       <div
         key={`app-shell-${authViewKey}`}
         className="h-screen w-screen overflow-hidden flex flex-col md:flex-row bg-background text-foreground font-sans select-none"
       >
-        <Sidebar
-          isOpen={erp.isSidebarOpen}
-          onClose={() => erp.setIsSidebarOpen(false)}
-          onOpenMobileDrawer={() => erp.setIsSidebarOpen(true)}
-          state={state}
-          onSwitchTab={erp.handleSwitchTab}
-          onOpenAdminModal={() => erp.setIsAdminModalOpen(true)}
-          onOpenResetModal={() => erp.setIsResetModalOpen(true)}
-          onLoadSampleData={erp.handleLoadSampleData}
-          onExportData={erp.handleExportJSON}
-          onOpenPdfModal={() => erp.setIsPdfReportModalOpen(true)}
-          onOpenRoleSwitcher={() => erp.setIsRoleSwitcherOpen(true)}
-          onOpenUserManagement={() => erp.setIsUserManagementOpen(true)}
-          onSignOut={erp.handleSignOut}
-        />
+        {!isOperatorMode && (
+          <Sidebar
+            isOpen={erp.isSidebarOpen}
+            onClose={() => erp.setIsSidebarOpen(false)}
+            onOpenMobileDrawer={() => erp.setIsSidebarOpen(true)}
+            state={state}
+            onSwitchTab={erp.handleSwitchTab}
+            onOpenAdminModal={() => erp.setIsAdminModalOpen(true)}
+            onOpenResetModal={() => erp.setIsResetModalOpen(true)}
+            onLoadSampleData={erp.handleLoadSampleData}
+            onExportData={erp.handleExportJSON}
+            onOpenPdfModal={() => erp.setIsPdfReportModalOpen(true)}
+            onOpenRoleSwitcher={() => erp.setIsRoleSwitcherOpen(true)}
+            onOpenUserManagement={() => erp.setIsUserManagementOpen(true)}
+            onSignOut={erp.handleSignOut}
+          />
+        )}
 
         <div className="flex-1 flex flex-col h-screen overflow-hidden min-w-0">
           <Header
@@ -159,11 +164,14 @@ export default function App() {
             isNetworkOnline={erp.offlineQueueStatus.isOnline}
             onSyncOfflineQueueNow={() => void erp.handleSyncOfflineQueueNow()}
             currentViewTitle={erp.viewTitles[state.currentTab] || 'ProdTrack MES'}
+            uiMode={erp.uiMode}
+            onToggleUiMode={erp.toggleUiMode}
+            canToggleUiMode={erp.canToggleUiMode}
           />
 
-          <FactoryDispatchStrip />
+          {!isOperatorMode && <FactoryDispatchStrip />}
 
-          {state.currentTab !== 'contact' && (
+          {!isOperatorMode && state.currentTab !== 'contact' && (
             <OperationalWorkflowStepper state={state} onSwitchTab={erp.handleSwitchTab} />
           )}
 
@@ -173,6 +181,10 @@ export default function App() {
           >
             <ErrorBoundary>
               <Suspense fallback={<ScadaLoadingSpinner />}>
+                {isOperatorMode ? (
+                  <OperatorHubView />
+                ) : (
+                  <>
                 {state.currentTab === 'admin-portal' && (
                   <AdminPortalView
                     state={state}
@@ -289,6 +301,10 @@ export default function App() {
                     onAddSku={erp.handleAddSku}
                     onUpdateSku={erp.handleUpdateSku}
                     onDeleteSku={erp.handleDeleteSku}
+                    onSaveSkuBomRouting={erp.handleSaveSkuBomRouting}
+                    onCloneSkuBom={erp.handleCloneSkuBom}
+                    onUpdateSkuBomStatus={erp.handleUpdateSkuBomStatus}
+                    onImportBomRoutings={erp.handleImportBomRoutings}
                     onImportSkus={erp.handleImportSkus}
                     onAddSkuWip={erp.handleAddSkuWip}
                     onDeleteSkuWip={erp.handleDeleteSkuWip}
@@ -367,6 +383,8 @@ export default function App() {
                       showToast(`Pesan dukungan dari ${data.name} berhasil dicatat (${data.projectType.length} topik).`);
                     }}
                   />
+                )}
+                  </>
                 )}
               </Suspense>
             </ErrorBoundary>

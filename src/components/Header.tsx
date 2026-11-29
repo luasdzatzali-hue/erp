@@ -15,11 +15,14 @@ import {
   Lock,
   CheckCircle2,
   RefreshCw,
-  WifiOff
+  WifiOff,
+  Smartphone,
+  Monitor
 } from 'lucide-react';
 import { AppState } from '../types';
 import { resolveEffectiveRole } from '../utils/roleAccess';
 import { getCurrentShift } from '../utils/shifts';
+import { UiMode } from '../utils/uiMode';
 
 interface HeaderProps {
   state: AppState;
@@ -43,6 +46,9 @@ interface HeaderProps {
   isNetworkOnline?: boolean;
   onSyncOfflineQueueNow?: () => void;
   currentViewTitle: string;
+  uiMode?: UiMode;
+  onToggleUiMode?: () => void;
+  canToggleUiMode?: boolean;
 }
 
 interface CoreTabDef {
@@ -71,7 +77,10 @@ export const Header: React.FC<HeaderProps> = ({
   offlinePendingCount = 0,
   isOfflineFlushing = false,
   isNetworkOnline = true,
-  onSyncOfflineQueueNow
+  onSyncOfflineQueueNow,
+  uiMode = 'admin',
+  onToggleUiMode,
+  canToggleUiMode = false
 }) => {
   const effectiveRole = resolveEffectiveRole(state);
   const isManagement = effectiveRole.isManagement;
@@ -159,14 +168,16 @@ export const Header: React.FC<HeaderProps> = ({
       <div className="h-full px-2.5 sm:px-3.5 flex items-center justify-between gap-2">
         {/* Left: Mobile Menu + App Launcher (⋮⋮⋮) & Workspace Name + 4 Dynamic Core Tabs */}
         <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-          <button
-            type="button"
-            onClick={onOpenSidebar}
-            aria-label="Buka Menu Navigasi"
-            className="md:hidden h-7 w-7 flex items-center justify-center rounded-md bg-surface hover:bg-elevated border border-border-subtle text-ink-primary transition active:scale-95 shrink-0"
-          >
-            <Menu className="w-3.5 h-3.5 text-accent-primary" />
-          </button>
+          {uiMode !== 'operator' && (
+            <button
+              type="button"
+              onClick={onOpenSidebar}
+              aria-label="Buka Menu Navigasi"
+              className="md:hidden h-7 w-7 flex items-center justify-center rounded-md bg-surface hover:bg-elevated border border-border-subtle text-ink-primary transition active:scale-95 shrink-0"
+            >
+              <Menu className="w-3.5 h-3.5 text-accent-primary" />
+            </button>
+          )}
 
           {/* App Launcher (⋮⋮⋮) & Factory / Workspace Name */}
           <button
@@ -203,34 +214,69 @@ export const Header: React.FC<HeaderProps> = ({
             </span>
           </button>
 
-          {/* 4 Dynamic Core Tabs (1-Click by Role) */}
-          <nav
-            aria-label="Navigasi Inti"
-            className="hidden lg:flex items-center gap-1 pl-1 border-l border-border-subtle"
-          >
-            {coreTabs.map(tab => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => onSwitchTab(tab.targetTab)}
-                title={tab.title || tab.label}
-                className={`h-7 px-2.5 rounded-md text-[11px] font-semibold flex items-center gap-1.5 transition whitespace-nowrap shrink-0 active:scale-95 ${
-                  tab.isActive
-                    ? 'bg-accent-primary text-accent-primary-foreground shadow-xs'
-                    : tab.locked
-                    ? 'text-ink-muted hover:text-ink-secondary hover:bg-elevated/60'
-                    : 'text-ink-secondary hover:text-ink-primary hover:bg-elevated'
-                }`}
-              >
-                <span>{tab.label}</span>
-                {tab.locked && <Lock className="w-2.5 h-2.5 shrink-0 opacity-75" />}
-              </button>
-            ))}
-          </nav>
+          {/* 4 Dynamic Core Tabs (1-Click by Role, hidden in Operator Hub Mode) */}
+          {uiMode !== 'operator' && (
+            <nav
+              aria-label="Navigasi Inti"
+              className="hidden lg:flex items-center gap-1 pl-1 border-l border-border-subtle"
+            >
+              {coreTabs.map(tab => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => onSwitchTab(tab.targetTab)}
+                  title={tab.title || tab.label}
+                  className={`h-7 px-2.5 rounded-md text-[11px] font-semibold flex items-center gap-1.5 transition whitespace-nowrap shrink-0 active:scale-95 ${
+                    tab.isActive
+                      ? 'bg-accent-primary text-accent-primary-foreground shadow-xs'
+                      : tab.locked
+                      ? 'text-ink-muted hover:text-ink-secondary hover:bg-elevated/60'
+                      : 'text-ink-secondary hover:text-ink-primary hover:bg-elevated'
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  {tab.locked && <Lock className="w-2.5 h-2.5 shrink-0 opacity-75" />}
+                </button>
+              ))}
+            </nav>
+          )}
         </div>
 
         {/* Right: Quick Search Pill + Shift Badge + PDF + Theme + Cloud/IoT + Profile/Role */}
         <div className="flex items-center gap-1.5 shrink-0">
+          {/* Quick Mode Switcher: Mode Operator <-> Mode Admin */}
+          {canToggleUiMode && onToggleUiMode && (
+            <button
+              type="button"
+              onClick={onToggleUiMode}
+              title={
+                uiMode === 'operator'
+                  ? 'Beralih ke Mode Admin (Desktop Command Center)'
+                  : 'Beralih ke Mode Operator (Tampilan Hub Sentuh)'
+              }
+              aria-label={
+                uiMode === 'operator' ? 'Beralih ke Mode Admin' : 'Beralih ke Mode Operator'
+              }
+              className={`h-7 px-2 sm:px-2.5 rounded-md border text-[11px] font-bold flex items-center gap-1.5 transition active:scale-95 whitespace-nowrap shrink-0 ${
+                uiMode === 'operator'
+                  ? 'bg-cyan-600 hover:bg-cyan-500 border-cyan-500 text-white shadow-xs'
+                  : 'bg-surface hover:bg-elevated border-border-subtle hover:border-cyan-500/60 text-ink-primary'
+              }`}
+            >
+              {uiMode === 'operator' ? (
+                <>
+                  <Monitor className="w-3.5 h-3.5 shrink-0" />
+                  <span>Mode Admin</span>
+                </>
+              ) : (
+                <>
+                  <Smartphone className="w-3.5 h-3.5 text-brand shrink-0" />
+                  <span>Mode Operator</span>
+                </>
+              )}
+            </button>
+          )}
+
           {/* Quick Search Pill */}
           {onOpenCommandMenu && (
             <button

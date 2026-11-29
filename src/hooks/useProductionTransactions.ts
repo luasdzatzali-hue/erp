@@ -14,6 +14,7 @@ import {
   ProductionStopLog,
   ShiftNumber,
   StorageLocation,
+  TankAuditReasonCategory,
   TankTransferLog,
   UserRole,
   WeeklyProductionPlan,
@@ -40,6 +41,35 @@ import { calculateMissedProduction } from '../utils/productionReconcile';
 import { playWipCompletionChime } from '../utils/soundAlarm';
 import { sanitizeTextInput } from '../utils/security';
 import type { AutoCartonBufferEntry } from './useFirebaseSyncManager';
+
+export interface TankAuditItemInput {
+  tankId: string;
+  physicalLevelKg: number;
+  reasonCategory?: TankAuditReasonCategory;
+  notes?: string;
+}
+
+export interface SubmitTankAuditAndHandoverParams {
+  dateStr?: string;
+  shift?: ShiftNumber;
+  lineId?: string;
+  outgoingOperatorName: string;
+  incomingOperatorName?: string;
+  executeShiftHandover: boolean;
+  checklistItems?: string[];
+  handoverNotes?: string;
+  tankAudits: TankAuditItemInput[];
+}
+
+export interface TankAuditAndHandoverResult {
+  success: boolean;
+  message: string;
+  auditedCount: number;
+  varianceCount: number;
+  netVarianceKg: number;
+  shrinkageKg: number;
+  handedOverRunsCount: number;
+}
 
 export interface UseProductionTransactionsParams {
   state: AppState;
@@ -2008,6 +2038,381 @@ export function useProductionTransactions({
     ]
   );
 
+  // Handover Shift & Audit Fisik Tangki WIP (Operator Hub Spoke + Admin)
+  const handleTankPhysicalAuditAndHandover = useCallback(
+    (params: SubmitTankAuditAndHandoverParams): TankAuditAndHandoverResult => {
+      const currentState = stateRef.current;
+      const roleInfo = getEffectiveRoleForState(currentState);
+      if (roleInfo.isManagement) {
+        const msg = 'Akses dibatasi: Akun Management bersifat Read-Only.';
+        showToast(msg, true);
+        return {
+          success: false,
+          message: msg,
+          auditedCount: 0,
+          varianceCount: 0,
+          netVarianceKg: 0,
+          shrinkageKg: 0,
+          handedOverRunsCount: 0
+        };
+      }
+
+      const outgoingOp = sanitizeTextInput(
+        params.outgoingOperatorName ||
+          currentState.currentSession?.name ||
+          currentState.currentAdminUser?.displayName ||
+          'Operator',
+        120
+      );
+      const incomingOp = sanitizeTextInput(params.incomingOperatorName || '', 120);
+
+      if (params.executeShiftHandover && !incomingOp) {
+        const msg = 'Masukkan nama operator penerima shift berikutnya untuk eksekusi handover.';
+        showToast(msg, true);
+        return {
+          success: false,
+          message: msg,
+          auditedCount: 0,
+          varianceCount: 0,
+          netVarianceKg: 0,
+          shrinkageKg: 0,
+          handedOverRunsCount: 0
+        };
+      }
+
+      const currentPeriod = getShiftPeriodInfo(new Date());
+      const auditDate = params.dateStr || currentPeriod.operationalDate;
+      const auditShift = params.shift || currentPeriod.shift;
+      const nextShift = getNextShiftNumber(auditShift);
+      const nowIso = new Date().toISOString();
+      const baseTs = Date.now();
+      const handoverId = `ho_tank_${auditDate}_s${auditShift}_${baseTs}`;
+
+      const tankById = new Map(currentState.master.tanks.map(t => [t.id, t]));
+      const wipById = new Map(currentState.master.wips.map(w => [w.id, w]));
+      const lineObj = params.lineId
+        ? (currentState.master.productionLines || []).find(l => l.id === params.lineId)
+        : undefined;
+
+      const auditUpdatesByTankId = new Map<
+        string,
+        {
+          physicalLevelKg: number;
+          systemLevelKg: number;
+          deltaKg: number;
+          reasonCategory: TankAuditReasonCategory;
+          notes: string;
+        }
+      >();
+
+      let totalSystemTankKg = 0;
+      let totalPhysicalTankKg = 0;
+      let netVarianceKg = 0;
+      let shrinkageKg = 0;
+
+      for (const item of params.tankAudits) {
+        const tank = tankById.get(item.tankId);
+        if (!tank) continue;
+        const physical = Number(item.physicalLevelKg);
+        if (!Number.isFinite(physical) || physical < 0 || physical > tank.capacityKg) {
+          const msg = `Level fisik tangki ${tank.code} harus antara 0 dan ${tank.capacityKg} kg.`;
+          showToast(msg, true);
+          return {
+            success: false,
+            message: msg,
+            auditedCount: 0,
+            varianceCount: 0,
+            netVarianceKg: 0,
+            shrinkageKg: 0,
+            handedOverRunsCount: 0
+          };
+        }
+
+        const roundedPhysical = Math.round(physical * 1000) / 1000;
+        const systemLvl = Math.round((Number(tank.currentLevelKg) || 0) * 1000) / 1000;
+        const deltaKg = Math.round((roundedPhysical - systemLvl) * 1000) / 1000;
+
+        totalSystemTankKg += systemLvl;
+        totalPhysicalTankKg += roundedPhysical;
+        netVarianceKg += deltaKg;
+        if (deltaKg < 0) {
+          shrinkageKg += Math.abs(deltaKg);
+        }
+
+        auditUpdatesByTankId.set(tank.id, {
+          physicalLevelKg: roundedPhysical,
+          systemLevelKg: systemLvl,
+          deltaKg,
+          reasonCategory: item.reasonCategory || 'PHYSICAL_OPNAME',
+          notes: sanitizeTextInput(item.notes || '', 240)
+        });
+      }
+
+      if (auditUpdatesByTankId.size === 0 && !params.executeShiftHandover) {
+        const msg = 'Tidak ada data tangki WIP yang diaudit.';
+        showToast(msg, true);
+        return {
+          success: false,
+          message: msg,
+          auditedCount: 0,
+          varianceCount: 0,
+          netVarianceKg: 0,
+          shrinkageKg: 0,
+          handedOverRunsCount: 0
+        };
+      }
+
+      totalSystemTankKg = Math.round(totalSystemTankKg * 1000) / 1000;
+      totalPhysicalTankKg = Math.round(totalPhysicalTankKg * 1000) / 1000;
+      netVarianceKg = Math.round(netVarianceKg * 1000) / 1000;
+      shrinkageKg = Math.round(shrinkageKg * 1000) / 1000;
+
+      const reasonLabelMap: Record<TankAuditReasonCategory, string> = {
+        WALL_RESIDUE: 'Sisa adonan/krim menempel di dinding tangki',
+        VALVE_LEAK_SPILL: 'Tumpahan atau kebocoran jalur pipa/valve',
+        SENSOR_DRIFT_DIPSTICK: 'Koreksi sensor load-cell / pengukuran dipstick',
+        QC_SCRAP_DRAIN: 'Pembuangan kualitas non-QC',
+        CARRYOVER_SURPLUS: 'Surplus fisik sisa batch layak pakai antar-shift',
+        PHYSICAL_OPNAME: 'Audit fisik opname tangki WIP'
+      };
+
+      const calibrationLogs: TankTransferLog[] = [];
+      let logIdx = 0;
+      auditUpdatesByTankId.forEach((upd, tankId) => {
+        if (Math.abs(upd.deltaKg) < 0.001) return;
+        const tank = tankById.get(tankId)!;
+        const wip = tank.assignedWipId ? wipById.get(tank.assignedWipId) : undefined;
+        const resolvedLineId =
+          params.lineId ||
+          (tank.assignedLineIds && tank.assignedLineIds.length === 1
+            ? tank.assignedLineIds[0]
+            : undefined);
+        const resolvedLineName = resolvedLineId
+          ? (currentState.master.productionLines || []).find(l => l.id === resolvedLineId)?.name ||
+            lineObj?.name
+          : undefined;
+        const reasonDesc = upd.notes || reasonLabelMap[upd.reasonCategory];
+
+        calibrationLogs.push({
+          id: `tl_audit_${baseTs}_${logIdx++}`,
+          timestamp: nowIso,
+          date: auditDate,
+          shift: auditShift,
+          tankId: tank.id,
+          tankCode: tank.code,
+          tankName: tank.name,
+          tankType: tank.type,
+          lineId: resolvedLineId,
+          lineName: resolvedLineName,
+          type: 'CALIBRATION',
+          amountKg: upd.deltaKg,
+          previousLevelKg: upd.systemLevelKg,
+          newLevelKg: upd.physicalLevelKg,
+          wipId: tank.assignedWipId,
+          wipName: wip?.name,
+          operatorName: outgoingOp,
+          incomingOperatorName: incomingOp || undefined,
+          auditReasonCategory: upd.reasonCategory,
+          handoverId,
+          notes: `${params.executeShiftHandover ? '[Handover Shift] ' : '[Audit Fisik] '}${reasonDesc}`
+        });
+      });
+
+      flushAutoCartonBuffer();
+      markExplicitOperationsWrite();
+
+      const actorEmail = getActiveActorEmail();
+      calibrationLogs.forEach(tl => {
+        dispatchAppendTx(toTransactionDocFromTankLog(tl, actorEmail));
+      });
+
+      let handedOverRunsCount = 0;
+
+      setState(prev => {
+        const updatedTanks = prev.master.tanks.map(t => {
+          const upd = auditUpdatesByTankId.get(t.id);
+          if (!upd) return t;
+          const nextStatus =
+            t.status === 'CIP' || t.status === 'CLEANING' || t.status === 'MAINTENANCE'
+              ? t.status
+              : upd.physicalLevelKg <= 0.05
+              ? ('EMPTY' as const)
+              : ('ACTIVE' as const);
+          return {
+            ...t,
+            currentLevelKg: upd.physicalLevelKg,
+            status: nextStatus
+          };
+        });
+
+        let updatedRuns = prev.activeSkuRuns || (prev.activeSkuRun ? [prev.activeSkuRun] : []);
+        let nextActiveRun = prev.activeSkuRun || null;
+        let nextLastShiftHandover = prev.lastShiftHandover || null;
+
+        if (params.executeShiftHandover) {
+          const continuedRuns: ActiveSkuProductionRun[] = [];
+          const archivedPrevRuns: ActiveSkuProductionRun[] = [];
+          const untouchedRuns: ActiveSkuProductionRun[] = [];
+
+          updatedRuns.forEach((r, idx) => {
+            if (!r.isRunning) {
+              untouchedRuns.push(r);
+              return;
+            }
+            const skuObj = prev.master.skus.find(s => s.id === r.skuId);
+            const defaultShiftPlan = (skuObj?.targetHour || r.targetPerHour || 500) * 8;
+            const remainingTarget =
+              r.plannedCartons && r.plannedCartons > 0
+                ? Math.max(0, r.plannedCartons - (r.cartonsProducedTotal || 0))
+                : defaultShiftPlan;
+            const nextPlannedCartons = remainingTarget > 0 ? remainingTarget : defaultShiftPlan;
+
+            archivedPrevRuns.push({
+              ...r,
+              isRunning: false,
+              completionStatus: 'SHIFT_HANDOVER' as const,
+              handoverToShift: nextShift,
+              completedAt: nowIso
+            });
+
+            continuedRuns.push({
+              ...r,
+              id: `run_${r.lineId || 'line'}_${baseTs}_${idx}`,
+              shift: nextShift,
+              shiftPeriodKey: `MANUAL_HANDOVER_${currentPeriod.shiftKey}_${baseTs}`,
+              startedAt: nowIso,
+              completedAt: undefined,
+              isRunning: true,
+              completionStatus: 'RUNNING' as const,
+              cartonsProducedTotal: 0,
+              plannedCartons: nextPlannedCartons,
+              carriedOverFromShift: r.shift,
+              previousShiftCartons: r.cartonsProducedTotal || 0,
+              handoverToShift: undefined,
+              shortageReason: undefined,
+              shortageStopLogId: undefined,
+              sblStopLogId: undefined,
+              sblEstimatedMinutes: undefined,
+              sblStoppedAt: undefined,
+              sblReason: undefined,
+              sblCategoryLabel: undefined,
+              lastDeductionTime: nowIso
+            });
+          });
+
+          handedOverRunsCount = continuedRuns.length;
+          updatedRuns = [...continuedRuns, ...archivedPrevRuns, ...untouchedRuns];
+          nextActiveRun = continuedRuns[0] || updatedRuns.find(r => r.isRunning) || null;
+          nextLastShiftHandover = {
+            id: handoverId,
+            fromShift: auditShift,
+            toShift: nextShift,
+            timestamp: nowIso,
+            handedOverCount: continuedRuns.length,
+            outgoingOperatorName: outgoingOp,
+            incomingOperatorName: incomingOp,
+            totalAuditedTanks: auditUpdatesByTankId.size,
+            netTankVarianceKg: netVarianceKg,
+            totalSystemTankKg,
+            totalPhysicalTankKg,
+            checklistSummary: params.checklistItems || [],
+            notes: sanitizeTextInput(params.handoverNotes || '', 400) || undefined
+          };
+        }
+
+        return {
+          ...prev,
+          master: {
+            ...prev.master,
+            tanks: updatedTanks
+          },
+          activeSkuRuns: updatedRuns,
+          activeSkuRun: nextActiveRun,
+          lastShiftHandover: nextLastShiftHandover,
+          transactions: {
+            ...prev.transactions,
+            tankLogs:
+              calibrationLogs.length > 0
+                ? [...calibrationLogs, ...(prev.transactions.tankLogs || [])]
+                : prev.transactions.tankLogs
+          }
+        };
+      });
+
+      const changedTankSummaries = calibrationLogs.slice(0, 12).map(tl => ({
+        tankCode: tl.tankCode,
+        beforeKg: tl.previousLevelKg,
+        afterKg: tl.newLevelKg,
+        deltaKg: tl.amountKg,
+        reason: tl.auditReasonCategory
+      }));
+
+      logAuditTrail?.({
+        module: 'SHIFT_HANDOVER',
+        action: params.executeShiftHandover ? 'CREATE' : 'UPDATE',
+        targetId: handoverId,
+        targetLabel: params.executeShiftHandover
+          ? `Handover Shift ${auditShift} → ${nextShift} & Audit ${auditUpdatesByTankId.size} Tangki WIP`
+          : `Audit Fisik ${auditUpdatesByTankId.size} Tangki WIP (Shift ${auditShift})`,
+        previousValue: {
+          shift: auditShift,
+          totalSystemTankKg,
+          auditedTanks: auditUpdatesByTankId.size
+        },
+        newValue: {
+          toShift: params.executeShiftHandover ? nextShift : auditShift,
+          outgoingOperator: outgoingOp,
+          incomingOperator: incomingOp || undefined,
+          totalPhysicalTankKg,
+          netVarianceKg,
+          shrinkageKg,
+          handedOverLines: handedOverRunsCount,
+          changedTanks: changedTankSummaries,
+          checklist: params.checklistItems
+        },
+        reasonNote:
+          sanitizeTextInput(params.handoverNotes || '', 450) ||
+          (shrinkageKg > 0
+            ? `Audit fisik tangki WIP mencatat susut ${shrinkageKg.toFixed(2)} kg (terhubung ke Reduced Yield OEE)`
+            : 'Verifikasi audit fisik tangki WIP sesuai stok sistem')
+      });
+
+      setTimeout(() => {
+        syncShiftOeeSnapshot?.({
+          dateStr: auditDate,
+          shift: auditShift
+        });
+      }, 80);
+
+      const summaryMsg = params.executeShiftHandover
+        ? `Handover Shift ${auditShift} → ${nextShift} & audit ${auditUpdatesByTankId.size} tangki disimpan (selisih bersih ${netVarianceKg >= 0 ? '+' : ''}${netVarianceKg.toFixed(2)} kg).`
+        : `Audit fisik ${auditUpdatesByTankId.size} tangki WIP disimpan (susut OEE ${shrinkageKg.toFixed(2)} kg).`;
+
+      showToast(summaryMsg);
+      return {
+        success: true,
+        message: summaryMsg,
+        auditedCount: auditUpdatesByTankId.size,
+        varianceCount: calibrationLogs.length,
+        netVarianceKg,
+        shrinkageKg,
+        handedOverRunsCount
+      };
+    },
+    [
+      dispatchAppendTx,
+      flushAutoCartonBuffer,
+      getActiveActorEmail,
+      getEffectiveRoleForState,
+      logAuditTrail,
+      markExplicitOperationsWrite,
+      setState,
+      showToast,
+      stateRef,
+      syncShiftOeeSnapshot
+    ]
+  );
+
   // Auto Catch-Up Production Reconciliation
   const lastCatchUpMsRef = useRef<Record<string, number>>({});
   const catchUpTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -3340,6 +3745,7 @@ export function useProductionTransactions({
     handleStopSkuProduction,
     handleStopAllSkuProduction,
     handleTriggerShiftHandover,
+    handleTankPhysicalAuditAndHandover,
     reconcileMissedProduction,
     handleCreateRequest,
     handleCreateMultipleRequests,

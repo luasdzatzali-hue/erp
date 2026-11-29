@@ -2,6 +2,7 @@ import {
   AppState,
   EffectiveRoleResolution,
   ShiftNumber,
+  SKU,
   UserRole,
   WorkspaceAccessConfig
 } from '../types';
@@ -103,11 +104,13 @@ export function resolveEffectiveRole(
   );
 
   const baseRole: UserRole = state.currentUserRole || 'OPERATOR';
+  const isExplicitSecondaryAdmin = state.currentAdminUser?.role === 'ADMIN';
 
   if (baseRole === 'MANAGEMENT') {
     return {
       role: 'MANAGEMENT',
       isAdmin: false,
+      isSuperAdmin: false,
       isCloudAdmin: false,
       isOfflinePinAdmin: false,
       isOperator: false,
@@ -123,6 +126,7 @@ export function resolveEffectiveRole(
     return {
       role: 'OPERATOR',
       isAdmin: false,
+      isSuperAdmin: false,
       isCloudAdmin: false,
       isOfflinePinAdmin: false,
       isOperator: true,
@@ -140,6 +144,7 @@ export function resolveEffectiveRole(
     return {
       role: baseRole,
       isAdmin: false,
+      isSuperAdmin: false,
       isCloudAdmin: hasRegisteredGoogleAdminEmail,
       isOfflinePinAdmin: false,
       isOperator: false,
@@ -157,6 +162,7 @@ export function resolveEffectiveRole(
     return {
       role: 'OFFLINE_PIN_ADMIN',
       isAdmin: true,
+      isSuperAdmin: !isExplicitSecondaryAdmin,
       isCloudAdmin: false,
       isOfflinePinAdmin: true,
       isOperator: false,
@@ -175,6 +181,7 @@ export function resolveEffectiveRole(
     return {
       role: 'ADMINISTRATOR',
       isAdmin: true,
+      isSuperAdmin: !isExplicitSecondaryAdmin,
       isCloudAdmin: true,
       isOfflinePinAdmin: false,
       isOperator: false,
@@ -190,6 +197,7 @@ export function resolveEffectiveRole(
   return {
     role: 'OFFLINE_PIN_ADMIN',
     isAdmin: true,
+    isSuperAdmin: !isExplicitSecondaryAdmin,
     isCloudAdmin: false,
     isOfflinePinAdmin: true,
     isOperator: false,
@@ -228,11 +236,31 @@ export function isSupervisoryOrAdminRole(role: UserRole): boolean {
 }
 
 export function canModifyMasterBom(
-  effective: Pick<EffectiveRoleResolution, 'role' | 'isAdmin' | 'isOperator' | 'isManagement'>
+  effective: Pick<EffectiveRoleResolution, 'role' | 'isAdmin' | 'isSuperAdmin' | 'isOperator' | 'isManagement'>
 ): boolean {
   if (effective.isManagement || effective.role === 'MANAGEMENT') return false;
   if (effective.isOperator || effective.role === 'OPERATOR') return false;
+  if (effective.isSuperAdmin === false) return false;
   return effective.isAdmin || effective.role === 'ADMINISTRATOR' || effective.role === 'OFFLINE_PIN_ADMIN';
+}
+
+export function isSuperAdminUser(
+  state: RoleResolvableState & { currentSession?: { role?: string; subtitle?: string } | null },
+  effective?: Pick<EffectiveRoleResolution, 'role' | 'isAdmin' | 'isSuperAdmin' | 'isOperator' | 'isManagement'>
+): boolean {
+  if (state.currentAdminUser?.role === 'ADMIN') return false;
+  const resolved = effective ?? resolveEffectiveRole(state);
+  if (resolved.isManagement || resolved.isOperator) return false;
+  if (!resolved.isAdmin) return false;
+  if (resolved.isSuperAdmin === false) return false;
+  return true;
+}
+
+export function isSkuActiveForFloor(
+  sku: Pick<SKU, 'bomStatus'> | null | undefined
+): boolean {
+  if (!sku) return false;
+  return !sku.bomStatus || sku.bomStatus === 'ACTIVE';
 }
 
 export function canMutateShiftRecord(params: {

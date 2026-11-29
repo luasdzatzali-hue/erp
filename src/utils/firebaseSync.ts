@@ -50,6 +50,7 @@ import {
   validatePasswordStrength
 } from './security';
 import { resolveEffectiveRole } from './roleAccess';
+import { migrateLegacyMasterToBomRoutings } from './recipeParser';
 
 const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
 const FIRESTORE_DATABASE_ID =
@@ -1468,17 +1469,23 @@ export async function loadCloudWorkspaceDetailed(user: User): Promise<LoadCloudW
         }
       : {}),
     ...(secretPin ? { adminPin: secretPin } : {}),
-    master: {
-      materials: masterData.materials || [],
-      wips: masterData.wips || [],
-      skus: masterData.skus || [],
-      skuWips: masterData.skuWips || [],
-      wipMats: masterData.wipMats || [],
-      recipes: masterData.recipes || [],
-      machines: mergedMachines,
-      tanks: mergedTanks,
-      productionLines: masterData.productionLines || []
-    },
+    master: (() => {
+      const hydratedMaster: AppState['master'] = {
+        materials: masterData.materials || [],
+        wips: masterData.wips || [],
+        skus: masterData.skus || [],
+        skuWips: masterData.skuWips || [],
+        wipMats: masterData.wipMats || [],
+        recipes: masterData.recipes || [],
+        machines: mergedMachines,
+        tanks: mergedTanks,
+        productionLines: masterData.productionLines || []
+      };
+      return {
+        ...hydratedMaster,
+        bomRoutings: migrateLegacyMasterToBomRoutings(hydratedMaster)
+      };
+    })(),
     transactions: {
       ...(hasLegacyOperationsTransactions
         ? {
@@ -1965,17 +1972,21 @@ export function subscribeToWorkspaceCloud(
           lastLineAvailSig !== '' && nextLineAvailSig !== lastLineAvailSig;
         lastLineAvailSig = nextLineAvailSig;
 
+        const incomingMaster: AppState['master'] = {
+          materials: d.materials || [],
+          wips: d.wips || [],
+          skus: d.skus || [],
+          skuWips: d.skuWips || [],
+          wipMats: d.wipMats || [],
+          recipes: d.recipes || [],
+          machines: d.machines || [],
+          tanks: d.tanks || [],
+          productionLines: incomingLines
+        };
         const masterPatch: WorkspaceRemotePatch = {
           master: {
-            materials: d.materials || [],
-            wips: d.wips || [],
-            skus: d.skus || [],
-            skuWips: d.skuWips || [],
-            wipMats: d.wipMats || [],
-            recipes: d.recipes || [],
-            machines: d.machines || [],
-            tanks: d.tanks || [],
-            productionLines: incomingLines
+            ...incomingMaster,
+            bomRoutings: migrateLegacyMasterToBomRoutings(incomingMaster)
           }
         };
         enqueueSectionPatch('master', masterPatch, JSON.stringify(masterPatch), isCriticalLineChange);

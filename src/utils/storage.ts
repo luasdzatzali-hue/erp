@@ -24,6 +24,7 @@ import {
   ProductionLine
 } from '../types';
 import { resolveEffectiveRole } from './roleAccess';
+import { migrateLegacyMasterToBomRoutings } from './recipeParser';
 
 export const STORAGE_KEY = 'prodtrack_state_v9';
 
@@ -1207,6 +1208,8 @@ export function loadStoredState(): AppState {
             ? cleanParsed.auditLogs.slice(0, 300)
             : []
         };
+
+        loadedState.master.bomRoutings = migrateLegacyMasterToBomRoutings(loadedState.master);
 
         const { state: prunedState, prunedCount } = pruneOldLocalTransactions(
           loadedState,

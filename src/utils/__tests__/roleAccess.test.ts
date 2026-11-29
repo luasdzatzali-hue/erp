@@ -4,6 +4,8 @@ import {
   buildWorkspaceAccessConfigFromState,
   canModifyMasterBom,
   canMutateShiftRecord,
+  isSkuActiveForFloor,
+  isSuperAdminUser,
   isSupervisoryOrAdminRole,
   RoleResolvableState,
 } from '../roleAccess';
@@ -303,4 +305,53 @@ describe('buildWorkspaceAccessConfigFromState', () => {
     expect(config.managementEmails).toEqual(['mgr@pabrik.id']);
   });
 });
+
+describe('Super Admin Exclusive BOM Control & Lifecycle Floor Filter', () => {
+  it('grants isSuperAdminUser and BOM write only to SUPER_ADMIN / local Super Admin, denying secondary ADMIN', () => {
+    const superAdminState = makeBaseState({
+      currentUserRole: 'ADMINISTRATOR',
+      currentAdminUser: {
+        email: 'admin@pabrik.co.id',
+        displayName: 'Owner Super Admin',
+        role: 'SUPER_ADMIN',
+        registeredAt: '2026-01-01T00:00:00Z'
+      }
+    });
+    const secondaryAdminState = makeBaseState({
+      currentUserRole: 'ADMINISTRATOR',
+      currentAdminUser: {
+        email: 'sec@pabrik.co.id',
+        displayName: 'Secondary Admin',
+        role: 'ADMIN',
+        registeredAt: '2026-01-01T00:00:00Z'
+      }
+    });
+    const pinSuperAdminState = makeBaseState({
+      currentUserRole: 'OFFLINE_PIN_ADMIN',
+      currentAdminUser: null
+    });
+
+    const superResolved = resolveEffectiveRole(superAdminState);
+    const secondaryResolved = resolveEffectiveRole(secondaryAdminState);
+    const pinResolved = resolveEffectiveRole(pinSuperAdminState);
+
+    expect(isSuperAdminUser(superAdminState, superResolved)).toBe(true);
+    expect(canModifyMasterBom(superResolved)).toBe(true);
+
+    expect(isSuperAdminUser(secondaryAdminState, secondaryResolved)).toBe(false);
+    expect(canModifyMasterBom(secondaryResolved)).toBe(false);
+
+    expect(isSuperAdminUser(pinSuperAdminState, pinResolved)).toBe(true);
+    expect(canModifyMasterBom(pinResolved)).toBe(true);
+  });
+
+  it('filters DRAFT and ARCHIVED SKUs out of floor pickers while allowing ACTIVE and legacy undefined statuses', () => {
+    expect(isSkuActiveForFloor({ bomStatus: 'ACTIVE' })).toBe(true);
+    expect(isSkuActiveForFloor({ bomStatus: undefined })).toBe(true);
+    expect(isSkuActiveForFloor({ bomStatus: 'DRAFT' })).toBe(false);
+    expect(isSkuActiveForFloor({ bomStatus: 'ARCHIVED' })).toBe(false);
+    expect(isSkuActiveForFloor(null)).toBe(false);
+  });
+});
+
 

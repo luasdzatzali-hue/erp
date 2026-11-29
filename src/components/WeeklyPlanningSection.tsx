@@ -65,6 +65,7 @@ import {
   validateProductionDateInCurrentYearWeeks,
   validateWeeklyPlanSelectionInCurrentYear
 } from '../utils/isoWeekCalendar';
+import { isSkuActiveForFloor } from '../utils/roleAccess';
 import { DriveFileItem, getAccessToken } from '../utils/googleWorkspace';
 import { GoogleDriveFileBrowser } from './GoogleDriveFileBrowser';
 
@@ -1832,7 +1833,7 @@ export const WeeklyPlanningSection: React.FC<WeeklyPlanningSectionProps> = ({
                       className="w-full bg-elevated border border-border-strong rounded-lg px-2.5 py-1.5 text-ink-primary text-[11px]"
                     >
                       <option value="">-- Pilih SKU --</option>
-                      {state.master.skus.map(s => (
+                      {state.master.skus.filter(isSkuActiveForFloor).map(s => (
                         <option key={s.id} value={s.id}>
                           {s.code ? `[${s.code}] ` : ''}
                           {s.name}
@@ -2560,7 +2561,7 @@ export const WeeklyPlanningSection: React.FC<WeeklyPlanningSectionProps> = ({
                       className="w-full bg-surface border border-border-strong rounded-lg px-2.5 py-2 text-ink-primary focus:outline-none focus:border-accent-primary"
                     >
                       <option value="">-- Pilih SKU Master BOM --</option>
-                      {state.master.skus.map(s => (
+                      {state.master.skus.filter(isSkuActiveForFloor).map(s => (
                         <option key={s.id} value={s.id}>
                           {s.code ? `[${s.code}] ` : ''}
                           {s.name} ({s.targetHour} ktn/jam)

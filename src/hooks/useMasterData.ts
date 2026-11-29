@@ -1,12 +1,15 @@
 import React from 'react';
 import {
   AppState,
+  BomLifecycleStatus,
+  BomRoutingNode,
   EffectiveRoleResolution,
   Material,
   MaterialStockAdjustment,
   ProductionLine,
   ProductionMachine,
   SKU,
+  SkuBomRouting,
   SkuWip,
   TankState,
   TankTransferLog,
@@ -16,8 +19,11 @@ import {
   WipRecipeItem,
   WipTank
 } from '../types';
+import { getBottleneckCycleTime } from '../utils/bomExplosionEngine';
+import type { MultiLevelBomSkuDraft } from '../utils/bomCsvHelper';
 import { getMaterialCompositeKey } from '../utils/materialParser';
-import { canModifyMasterBom } from '../utils/roleAccess';
+import { migrateLegacySkuBomToRoutingNodes, normalizeBomRoutingNodes } from '../utils/recipeParser';
+import { canModifyMasterBom, isSuperAdminUser } from '../utils/roleAccess';
 import {
   RecordAuditLogParams,
   toTransactionDocFromAdjustment,
@@ -53,8 +59,12 @@ export function useMasterData({
   showToast
 }: UseMasterDataParams) {
   const assertCanModifyMasterBom = (): boolean => {
-    if (!canModifyMasterBom(getEffectiveRoleForState(stateRef.current))) {
-      showToast('Akses ditolak: Hanya Administrator yang berwenang mengubah Master BOM & Konfigurasi.', true);
+    const resolved = getEffectiveRoleForState(stateRef.current);
+    if (!canModifyMasterBom(resolved) || !isSuperAdminUser(stateRef.current, resolved)) {
+      showToast(
+        'Akses ditolak (Read-Only): Hanya Super Admin yang berwenang mengubah struktur, status, atau routing Master BOM.',
+        true
+      );
       return false;
     }
     return true;
@@ -493,6 +503,396 @@ export function useMasterData({
       });
     }
     showToast('SKU berhasil dihapus');
+  };
+
+  // Save Multi-Level BOM & Machine Routing Tree per SKU (Super Admin)
+  const handleSaveSkuBomRouting = (
+    skuId: string,
+    nodes: BomRoutingNode[],
+    reasonNote?: string
+  ) => {
+    if (!assertCanModifyMasterBom()) return;
+    const prevSku = stateRef.current.master.skus.find(s => s.id === skuId);
+    if (!prevSku) {
+      showToast('SKU tidak ditemukan saat menyimpan routing BOM', true);
+      return;
+    }
+
+    const normalizedNodes = normalizeBomRoutingNodes(nodes);
+    const prevNodes =
+      prevSku.bomRoutingNodes ||
+      stateRef.current.master.bomRoutings?.find(r => r.skuId === skuId)?.nodes ||
+      [];
+    const bottleneck = getBottleneckCycleTime(normalizedNodes);
+    const fgNode = normalizedNodes.find(n => n.level === 'FG');
+    const updatedTargetHour =
+      bottleneck.hasProductionLineNodes && bottleneck.bottleneckCapacityPerHour > 0
+        ? bottleneck.bottleneckCapacityPerHour
+        : fgNode?.machineCapacityPerHour && fgNode.machineCapacityPerHour > 0
+        ? fgNode.machineCapacityPerHour
+        : prevSku.targetHour;
+
+    const updatedRouting: SkuBomRouting = {
+      skuId: prevSku.id,
+      skuCode: prevSku.code || prevSku.id,
+      skuName: prevSku.name,
+      targetPerHour: updatedTargetHour,
+      nodes: normalizedNodes,
+      updatedAt: new Date().toISOString()
+    };
+
+    setState(prev => {
+      const nextSkus = prev.master.skus.map(s =>
+        s.id === skuId
+          ? {
+              ...s,
+              bomRoutingNodes: normalizedNodes
+            }
+          : s
+      );
+      const existingRoutings = prev.master.bomRoutings || [];
+      const hasExisting = existingRoutings.some(r => r.skuId === skuId);
+      const nextRoutings = hasExisting
+        ? existingRoutings.map(r => (r.skuId === skuId ? updatedRouting : r))
+        : [...existingRoutings, updatedRouting];
+
+      return {
+        ...prev,
+        master: {
+          ...prev.master,
+          skus: nextSkus,
+          bomRoutings: nextRoutings
+        }
+      };
+    });
+
+    const summarizeNodes = (list: BomRoutingNode[]) =>
+      list.map(n => ({
+        nodeId: n.nodeId,
+        level: n.level,
+        itemCode: n.itemCode,
+        machineId: n.machineId || null,
+        machineName: n.machineName || null,
+        machineCapacityPerHour: n.machineCapacityPerHour ?? null,
+        processLossPct: n.processLossPct ?? 0,
+        supplyTankIds: n.supplyTankIds || [],
+        quantityPerUnit: n.quantityPerUnit
+      }));
+
+    logAuditTrail?.({
+      module: 'MASTER_BOM',
+      action: 'UPDATE',
+      targetId: skuId,
+      targetLabel: `Routing BOM Multi-Level SKU: ${prevSku.code ? `[${prevSku.code}] ` : ''}${prevSku.name}`,
+      previousValue: {
+        nodeCount: prevNodes.length,
+        nodes: summarizeNodes(prevNodes)
+      },
+      newValue: {
+        nodeCount: normalizedNodes.length,
+        bottleneckMachine: bottleneck.bottleneckMachineName,
+        bottleneckCapacityPerHour: bottleneck.bottleneckCapacityPerHour,
+        idealCycleTimeSec: bottleneck.idealCycleTimeSec,
+        nodes: summarizeNodes(normalizedNodes)
+      },
+      reasonNote: reasonNote?.trim() || 'Pembaruan struktur routing mesin, tanki & process loss BOM Multi-Level'
+    });
+
+    showToast(
+      `Routing BOM "${prevSku.name}" tersimpan (${normalizedNodes.length} node · Bottleneck: ${bottleneck.bottleneckMachineName})`
+    );
+  };
+
+  // Clone entire SKU BOM tree, machine routing, tank bindings, and SKU-WIP relations
+  const handleCloneSkuBom = (
+    sourceSkuId: string,
+    params: {
+      newCode: string;
+      newName: string;
+      initialStatus?: BomLifecycleStatus;
+      reasonNote?: string;
+    }
+  ) => {
+    if (!assertCanModifyMasterBom()) return;
+    const currentMaster = stateRef.current.master;
+    const sourceSku = currentMaster.skus.find(s => s.id === sourceSkuId);
+    if (!sourceSku) {
+      showToast('SKU sumber untuk duplikasi tidak ditemukan.', true);
+      return;
+    }
+
+    const newSkuId = `sku_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    const newCode = params.newCode.trim() || `${sourceSku.code || sourceSku.id}-COPY`;
+    const newName = params.newName.trim() || `${sourceSku.name} (Varian)`;
+    const initialStatus: BomLifecycleStatus = params.initialStatus || 'DRAFT';
+
+    // Resolve complete source nodes (explicit or migrated from legacy)
+    const sourceNodes = normalizeBomRoutingNodes(
+      (sourceSku.bomRoutingNodes && sourceSku.bomRoutingNodes.length > 0
+        ? sourceSku.bomRoutingNodes
+        : currentMaster.bomRoutings?.find(r => r.skuId === sourceSku.id)?.nodes) ||
+        migrateLegacySkuBomToRoutingNodes(sourceSku, currentMaster)
+    );
+
+    const nodeIdMap = new Map<string, string>();
+    sourceNodes.forEach((n, idx) => {
+      nodeIdMap.set(n.nodeId, `${n.nodeId}_cl_${Date.now()}_${idx}`);
+    });
+
+    const clonedNodes: BomRoutingNode[] = sourceNodes.map(n => {
+      const clonedId = nodeIdMap.get(n.nodeId) || `${n.nodeId}_cl`;
+      const clonedParentId = n.parentNodeId ? nodeIdMap.get(n.parentNodeId) || n.parentNodeId : null;
+      const clonedSources = (n.inputSources || []).map(src => ({
+        ...src,
+        sourceNodeId: src.sourceNodeId ? nodeIdMap.get(src.sourceNodeId) || src.sourceNodeId : undefined
+      }));
+      return {
+        ...n,
+        nodeId: clonedId,
+        parentNodeId: clonedParentId,
+        inputSources: clonedSources,
+        supplyTankIds: [...(n.supplyTankIds || [])],
+        ...(n.level === 'FG'
+          ? {
+              itemId: newSkuId,
+              itemCode: newCode,
+              itemName: newName
+            }
+          : {})
+      };
+    });
+
+    const clonedSku: SKU = {
+      ...sourceSku,
+      id: newSkuId,
+      code: newCode,
+      name: newName,
+      bomStatus: initialStatus,
+      clonedFromSkuId: sourceSku.id,
+      publishedAt: initialStatus === 'ACTIVE' ? new Date().toISOString() : undefined,
+      publishedBy: initialStatus === 'ACTIVE' ? stateRef.current.currentSession?.name : undefined,
+      bomRoutingNodes: clonedNodes
+    };
+
+    const clonedSkuWips: SkuWip[] = currentMaster.skuWips
+      .filter(sw => sw.skuId === sourceSku.id)
+      .map((sw, idx) => ({
+        ...sw,
+        id: `sw_cl_${Date.now()}_${idx}_${Math.random().toString(36).substring(2, 6)}`,
+        skuId: newSkuId
+      }));
+
+    const clonedRouting: SkuBomRouting = {
+      skuId: newSkuId,
+      skuCode: newCode,
+      skuName: newName,
+      targetPerHour: clonedSku.targetHour,
+      bomStatus: initialStatus,
+      clonedFromSkuId: sourceSku.id,
+      nodes: clonedNodes,
+      updatedAt: new Date().toISOString()
+    };
+
+    setState(prev => ({
+      ...prev,
+      master: {
+        ...prev.master,
+        skus: [...prev.master.skus, clonedSku],
+        skuWips: [...prev.master.skuWips, ...clonedSkuWips],
+        bomRoutings: [...(prev.master.bomRoutings || []), clonedRouting]
+      }
+    }));
+
+    logAuditTrail?.({
+      module: 'MASTER_BOM',
+      action: 'CREATE',
+      targetId: newSkuId,
+      targetLabel: `Clone Konfigurasi BOM SKU: ${sourceSku.code || sourceSku.name} -> [${newCode}] ${newName}`,
+      previousValue: {
+        sourceSkuId: sourceSku.id,
+        sourceCode: sourceSku.code,
+        sourceName: sourceSku.name,
+        sourceNodeCount: sourceNodes.length
+      },
+      newValue: {
+        newSkuId,
+        newCode,
+        newName,
+        bomStatus: initialStatus,
+        nodeCount: clonedNodes.length,
+        skuWipLinks: clonedSkuWips.length
+      },
+      reasonNote:
+        params.reasonNote?.trim() ||
+        `Duplikasi seluruh pohon BOM & routing mesin dari SKU "${sourceSku.name}"`
+    });
+
+    showToast(
+      `SKU "${newName}" (${newCode}) berhasil diduplikasi sebagai ${initialStatus} (${clonedNodes.length} node routing)`
+    );
+  };
+
+  // Lifecycle Transition: DRAFT -> ACTIVE (Publish), ACTIVE -> ARCHIVED, ARCHIVED -> ACTIVE
+  const handleUpdateSkuBomStatus = (
+    skuId: string,
+    nextStatus: BomLifecycleStatus,
+    reasonNote?: string
+  ) => {
+    if (!assertCanModifyMasterBom()) return;
+    const prevSku = stateRef.current.master.skus.find(s => s.id === skuId);
+    if (!prevSku) {
+      showToast('SKU tidak ditemukan saat memperbarui status BOM', true);
+      return;
+    }
+
+    const prevStatus: BomLifecycleStatus = prevSku.bomStatus || 'ACTIVE';
+    const nowIso = new Date().toISOString();
+    const actorName = stateRef.current.currentSession?.name || 'Super Admin';
+
+    setState(prev => ({
+      ...prev,
+      master: {
+        ...prev.master,
+        skus: prev.master.skus.map(s =>
+          s.id === skuId
+            ? {
+                ...s,
+                bomStatus: nextStatus,
+                publishedAt: nextStatus === 'ACTIVE' ? nowIso : s.publishedAt,
+                publishedBy: nextStatus === 'ACTIVE' ? actorName : s.publishedBy
+              }
+            : s
+        ),
+        bomRoutings: (prev.master.bomRoutings || []).map(r =>
+          r.skuId === skuId
+            ? {
+                ...r,
+                bomStatus: nextStatus,
+                publishedAt: nextStatus === 'ACTIVE' ? nowIso : r.publishedAt,
+                publishedBy: nextStatus === 'ACTIVE' ? actorName : r.publishedBy,
+                updatedAt: nowIso
+              }
+            : r
+        )
+      }
+    }));
+
+    logAuditTrail?.({
+      module: 'MASTER_BOM',
+      action: 'OVERRIDE',
+      targetId: skuId,
+      targetLabel: `Status BOM SKU ${prevSku.code ? `[${prevSku.code}] ` : ''}${prevSku.name}: ${prevStatus} → ${nextStatus}`,
+      previousValue: { bomStatus: prevStatus },
+      newValue: { bomStatus: nextStatus, publishedAt: nextStatus === 'ACTIVE' ? nowIso : undefined },
+      reasonNote:
+        reasonNote?.trim() ||
+        (nextStatus === 'ACTIVE'
+          ? `Publish konfigurasi BOM "${prevSku.name}" ke lantai produksi & OEE`
+          : `Ubah siklus hidup BOM menjadi ${nextStatus}`)
+    });
+
+    showToast(`Status BOM "${prevSku.name}" diperbarui menjadi ${nextStatus}`);
+  };
+
+  // Bulk Import Multi-Level Routing BOM (CSV/Excel/JSON)
+  const handleImportBomRoutings = (
+    routings: SkuBomRouting[],
+    mode: 'replace' | 'append',
+    skuDrafts?: MultiLevelBomSkuDraft[]
+  ) => {
+    if (!assertCanModifyMasterBom()) return;
+    if (!routings || routings.length === 0) return;
+
+    const draftBySkuCode = new Map(
+      (skuDrafts || []).map(d => [(d.code || d.name).trim().toLowerCase(), d])
+    );
+
+    setState(prev => {
+      const existingSkus = mode === 'replace' ? [] : [...prev.master.skus];
+      const skuByKey = new Map<string, SKU>();
+      existingSkus.forEach(s => {
+        skuByKey.set((s.code || s.name).trim().toLowerCase(), s);
+      });
+
+      const nextRoutingsMap = new Map<string, SkuBomRouting>();
+      if (mode === 'append') {
+        (prev.master.bomRoutings || []).forEach(r => nextRoutingsMap.set(r.skuId, r));
+      }
+
+      routings.forEach((rt, idx) => {
+        const key = (rt.skuCode || rt.skuName).trim().toLowerCase();
+        const existingSku =
+          existingSkus.find(s => s.id === rt.skuId) || skuByKey.get(key);
+        const draft = draftBySkuCode.get(key);
+        const normalizedNodes = normalizeBomRoutingNodes(rt.nodes);
+        const bn = getBottleneckCycleTime(normalizedNodes);
+        const targetHour =
+          (bn.hasProductionLineNodes && bn.bottleneckCapacityPerHour > 0
+            ? bn.bottleneckCapacityPerHour
+            : rt.targetPerHour) ||
+          existingSku?.targetHour ||
+          100;
+
+        const resolvedSkuId =
+          existingSku?.id ||
+          rt.skuId ||
+          `sku_bom_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`;
+
+        const mergedSku: SKU = existingSku
+          ? {
+              ...existingSku,
+              name: rt.skuName || existingSku.name,
+              code: rt.skuCode || existingSku.code,
+              targetHour,
+              bomStatus: rt.bomStatus || existingSku.bomStatus || 'ACTIVE',
+              bomRoutingNodes: normalizedNodes
+            }
+          : {
+              id: resolvedSkuId,
+              code: rt.skuCode,
+              name: rt.skuName,
+              isKite: Boolean(draft?.isKite),
+              targetHour,
+              cartonWeightKg: draft?.cartonWeightKg || 1,
+              bomStatus: rt.bomStatus || 'DRAFT',
+              bomRoutingNodes: normalizedNodes
+            };
+
+        skuByKey.set(key, mergedSku);
+        nextRoutingsMap.set(resolvedSkuId, {
+          ...rt,
+          skuId: resolvedSkuId,
+          targetPerHour: targetHour,
+          bomStatus: mergedSku.bomStatus,
+          nodes: normalizedNodes,
+          updatedAt: new Date().toISOString()
+        });
+      });
+
+      return {
+        ...prev,
+        master: {
+          ...prev.master,
+          skus: Array.from(skuByKey.values()),
+          bomRoutings: Array.from(nextRoutingsMap.values())
+        }
+      };
+    });
+
+    logAuditTrail?.({
+      module: 'MASTER_BOM',
+      action: mode === 'replace' ? 'OVERRIDE' : 'CREATE',
+      targetId: 'import_multi_level_bom',
+      targetLabel: `Bulk Import Multi-Level Routing BOM (${mode})`,
+      newValue: {
+        skuCount: routings.length,
+        totalNodes: routings.reduce((s, r) => s + r.nodes.length, 0),
+        skuCodes: routings.map(r => r.skuCode)
+      },
+      reasonNote: `Bulk import ${routings.length} konfigurasi Multi-Level Routing BOM (${mode})`
+    });
+
+    showToast(`Berhasil mengimpor ${routings.length} konfigurasi Multi-Level Routing BOM`);
   };
 
   // Import SKUs (Internal Storage & Google Drive Batch Loader)
@@ -937,6 +1337,20 @@ export function useMasterData({
       };
     });
 
+    const prevRec = (stateRef.current.master.recipes || []).find(r => r.id === recipeId);
+    logAuditTrail?.({
+      module: 'MASTER_BOM',
+      action: 'UPDATE',
+      targetId: recipeId,
+      targetLabel: `Tambah ${itemsData.length} Material Resep: ${prevRec?.recipeName || recipeId}`,
+      newValue: itemsData.map(it => ({
+        materialId: it.materialId,
+        materialName: it.materialName,
+        amount: it.amount,
+        unit: it.unit,
+        amountKg: it.amountKg
+      }))
+    });
     showToast(`Berhasil menambahkan ${itemsData.length} material database ke resep sekaligus!`);
   };
 
@@ -1529,6 +1943,10 @@ export function useMasterData({
     handleAddSku,
     handleUpdateSku,
     handleDeleteSku,
+    handleSaveSkuBomRouting,
+    handleCloneSkuBom,
+    handleUpdateSkuBomStatus,
+    handleImportBomRoutings,
     handleImportSkus,
     handleAddSkuWip,
     handleDeleteSkuWip,
