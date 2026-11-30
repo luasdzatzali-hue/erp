@@ -3,33 +3,29 @@ import { ArrowRight, Layers, Truck, Warehouse } from 'lucide-react';
 import { AppState } from '../../../types';
 import {
   buildOnHandRows,
-  ON_HAND_AREA_LABELS,
   OnHandArea,
   OnHandRow
 } from '../../../utils/onHand';
-import {
-  OnHandStatusBadge,
-  StockOnHandDetailDrawer
-} from './StockOnHandDetailDrawer';
+import { StockOnHandDetailDrawer } from './StockOnHandDetailDrawer';
 import {
   AREA_FILTERS,
   OnHandAreaFilter,
+  OnHandLineFilter,
   StockOnHandToolbar
 } from './StockOnHandToolbar';
+import {
+  StockOnHandLineGroup,
+  StockOnHandLineGroupData
+} from './StockOnHandLineGroup';
 
 interface StockOnHandViewProps {
   state: AppState;
   onSwitchTab?: (tab: AppState['currentTab']) => void;
 }
 
-function fifoSummary(row: OnHandRow): string {
-  const lot = row.fifoNearest;
-  if (!lot) return 'Saldo awal / tanpa lot aktif';
-  return `${lot.receiptNumber} · ${lot.remainingBags} zak`;
-}
-
 export const StockOnHandView: React.FC<StockOnHandViewProps> = ({ state, onSwitchTab }) => {
   const [areaFilter, setAreaFilter] = useState<OnHandAreaFilter>('ALL');
+  const [lineFilter, setLineFilter] = useState<OnHandLineFilter>('ALL');
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
@@ -39,16 +35,52 @@ export const StockOnHandView: React.FC<StockOnHandViewProps> = ({ state, onSwitc
     return rows.filter(row => {
       const matchesArea =
         areaFilter === 'ALL' || row.areas.some(area => area.location === areaFilter);
+      const matchesLine = lineFilter === 'ALL' || row.lineKey === lineFilter;
       const matchesQuery =
         !needle ||
         row.materialName.toLowerCase().includes(needle) ||
         row.materialCode.toLowerCase().includes(needle) ||
+        row.lineName.toLowerCase().includes(needle) ||
         row.lines.join(' ').toLowerCase().includes(needle);
-      return matchesArea && matchesQuery;
+      return matchesArea && matchesLine && matchesQuery;
     });
-  }, [rows, areaFilter, query]);
+  }, [rows, areaFilter, lineFilter, query]);
 
-  const selectedRow = rows.find(row => row.materialId === selectedId) || null;
+  const lineFilters = useMemo(() => {
+    const byKey = new Map<string, string>();
+    rows.forEach(row => {
+      if (!byKey.has(row.lineKey)) byKey.set(row.lineKey, row.lineName);
+    });
+    return [
+      { id: 'ALL', label: `Semua Lini (${rows.length})` },
+      ...Array.from(byKey.entries())
+        .map(([id, label]) => ({ id, label }))
+        .sort((a, b) => a.label.localeCompare(b.label))
+    ];
+  }, [rows]);
+
+  const lineGroups = useMemo(() => {
+    const groups = new Map<string, StockOnHandLineGroupData>();
+    filteredRows.forEach(row => {
+      const existing = groups.get(row.lineKey);
+      if (existing) {
+        existing.rows.push(row);
+        existing.totalKg += row.totalKg;
+      } else {
+        groups.set(row.lineKey, {
+          lineKey: row.lineKey,
+          lineName: row.lineName,
+          lineSource: row.lineSource,
+          totalKg: row.totalKg,
+          rows: [row]
+        });
+      }
+    });
+    return Array.from(groups.values()).sort((a, b) => a.lineName.localeCompare(b.lineName));
+  }, [filteredRows]);
+
+  const selectedRow: OnHandRow | null =
+    rows.find(row => row.materialId === selectedId) || null;
   const totalKg = filteredRows.reduce((sum, row) => sum + row.totalKg, 0);
   const lowStockCount = filteredRows.filter(row => row.status !== 'AMAN').length;
 
@@ -74,9 +106,9 @@ export const StockOnHandView: React.FC<StockOnHandViewProps> = ({ state, onSwitc
             <Warehouse className="w-4 h-4" />
           </div>
           <div>
-            <h2 className="text-sm font-bold text-ink-primary">Saldo Stok On-Hand</h2>
+            <h2 className="text-sm font-bold text-ink-primary">Saldo Stok On-Hand per Lini</h2>
             <p className="text-[11px] text-ink-secondary">
-              Ringkasan per area/lini. Klik baris untuk melihat batch FIFO terdekat.
+              Ringkasan 4 kolom per lini/area. Klik baris untuk melihat batch FIFO &amp; bin fisik.
             </p>
           </div>
         </div>
@@ -87,7 +119,7 @@ export const StockOnHandView: React.FC<StockOnHandViewProps> = ({ state, onSwitc
             className="min-h-[44px] px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1.5"
           >
             <Truck className="w-3.5 h-3.5" />
-            Log Inbound & FIFO
+            Log Inbound &amp; FIFO
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
           <button
@@ -109,77 +141,23 @@ export const StockOnHandView: React.FC<StockOnHandViewProps> = ({ state, onSwitc
         areaTotals={areaTotals}
         areaFilter={areaFilter}
         onAreaFilterChange={setAreaFilter}
+        lineFilters={lineFilters}
+        lineFilter={lineFilter}
+        onLineFilterChange={setLineFilter}
         query={query}
         onQueryChange={setQuery}
       />
 
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_260px] gap-3">
         <section className="bg-surface border border-border-subtle rounded-xl overflow-hidden">
-          <table className="hidden md:table w-full text-left text-xs">
-            <thead className="bg-elevated text-[11px] font-semibold text-ink-secondary">
-              <tr>
-                <th className="px-3 py-2.5">Nama / Kode Material</th>
-                <th className="px-3 py-2.5">Area / Lini</th>
-                <th className="px-3 py-2.5 text-right">Total On-Hand</th>
-                <th className="px-3 py-2.5">Status / Batch FIFO Terdekat</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border-subtle">
-              {filteredRows.map(row => (
-                <tr
-                  key={row.materialId}
-                  onClick={() => setSelectedId(row.materialId)}
-                  className="min-h-[44px] cursor-pointer hover:bg-elevated/60"
-                >
-                  <td className="px-3 py-2.5">
-                    <span className="font-semibold text-ink-primary">{row.materialName}</span>
-                    <span className="block font-mono text-[10px] text-ink-cyan">{row.materialCode}</span>
-                  </td>
-                  <td className="px-3 py-2.5 text-ink-secondary">
-                    {row.areas.map(area => ON_HAND_AREA_LABELS[area.location]).join(' · ') || '-'}
-                    {row.lines.length > 0 && (
-                      <span className="block text-[10px] text-ink-secondary">{row.lines.join(', ')}</span>
-                    )}
-                  </td>
-                  <td className="px-3 py-2.5 text-right font-mono font-bold text-ink-cyan tabular-nums">
-                    {row.totalKg.toFixed(2)} kg
-                  </td>
-                  <td className="px-3 py-2.5">
-                    <OnHandStatusBadge status={row.status} />
-                    <span className="block text-[10px] font-mono text-ink-secondary">{fifoSummary(row)}</span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-
-          <div className="md:hidden divide-y divide-border-subtle">
-            {filteredRows.map(row => (
-              <button
-                key={row.materialId}
-                type="button"
-                onClick={() => setSelectedId(row.materialId)}
-                className="min-h-[44px] w-full text-left px-3 py-3 hover:bg-elevated/60 flex flex-col gap-1"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-ink-primary">{row.materialName}</span>
-                  <span className="text-xs font-mono font-bold text-ink-cyan tabular-nums">
-                    {row.totalKg.toFixed(2)} kg
-                  </span>
-                </div>
-                <span className="font-mono text-[10px] text-ink-secondary">{row.materialCode}</span>
-                <span className="text-[10px] text-ink-secondary">
-                  {row.areas.map(area => ON_HAND_AREA_LABELS[area.location]).join(' · ') || '-'}
-                </span>
-                <div className="flex items-center justify-between gap-2">
-                  <OnHandStatusBadge status={row.status} />
-                  <span className="text-[10px] font-mono text-ink-secondary">{fifoSummary(row)}</span>
-                </div>
-              </button>
-            ))}
-          </div>
-
-          {filteredRows.length === 0 && (
+          {lineGroups.map(group => (
+            <StockOnHandLineGroup
+              key={group.lineKey}
+              group={group}
+              onSelect={setSelectedId}
+            />
+          ))}
+          {lineGroups.length === 0 && (
             <p className="p-6 text-center text-xs text-ink-secondary">
               Tidak ada material yang cocok dengan filter ini.
             </p>
@@ -214,7 +192,9 @@ export const StockOnHandView: React.FC<StockOnHandViewProps> = ({ state, onSwitc
                   className="min-h-[44px] w-full flex items-center justify-between gap-2 text-left text-[11px] hover:bg-elevated/60 rounded-lg px-1"
                 >
                   <span className="text-ink-primary truncate">{row.materialName}</span>
-                  <span className="font-mono text-ink-rose tabular-nums">{row.totalKg.toFixed(1)} kg</span>
+                  <span className="font-mono text-ink-rose tabular-nums">
+                    {row.totalKg.toFixed(1)} kg
+                  </span>
                 </button>
               ))}
             {lowStockCount === 0 && (

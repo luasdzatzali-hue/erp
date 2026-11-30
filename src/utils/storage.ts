@@ -1747,6 +1747,9 @@ export function getMaterialPalletInventory(
           initialKg: parseFloat(initialKg.toFixed(4)),
           remainingKg: parseFloat(remainingKg.toFixed(4)),
           location: r.location,
+          lineId: r.lineId,
+          lineName: r.lineName,
+          binCode: r.binCode,
           batchLotNumber: r.batchLotNumber
         });
       });
@@ -1782,6 +1785,9 @@ export function getMaterialPalletInventory(
         initialKg: parseFloat(r.receivedQty.toFixed(4)),
         remainingKg: parseFloat(remainingKg.toFixed(4)),
         location: r.location,
+        lineId: r.lineId,
+        lineName: r.lineName,
+        binCode: r.binCode,
         batchLotNumber: r.batchLotNumber
       });
     }

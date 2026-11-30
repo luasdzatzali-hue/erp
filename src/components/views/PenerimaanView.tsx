@@ -9,6 +9,8 @@ import {
   Plus,
   Trash2,
   Split,
+  Layers,
+  Warehouse,
   ChevronDown,
   ChevronUp,
   Clock,
@@ -23,13 +25,11 @@ import { getCurrentShift } from '../../utils/shifts';
 import { MaterialQrScannerModal } from '../MaterialQrScannerModal';
 import { MaterialQrLabelModal } from '../MaterialQrLabelModal';
 import { ParsedMaterialQrResult } from '../../utils/materialQr';
-import { resolveEffectiveRole } from '../../utils/roleAccess';
 
 interface PenerimaanViewProps {
   state: AppState;
   onReceiveMaterial: (receipt: Omit<MaterialReceipt, 'id' | 'receiptNumber' | 'date'>) => void;
   preselectedRequestId?: string;
-  onOpenStockAdjustment?: (materialId?: string) => void;
   onSwitchTab?: (tab: AppState['currentTab']) => void;
   showToast: (msg: string, isError?: boolean) => void;
 }
@@ -38,14 +38,14 @@ export const PenerimaanView: React.FC<PenerimaanViewProps> = ({
   state,
   onReceiveMaterial,
   preselectedRequestId,
-  onOpenStockAdjustment,
   onSwitchTab,
   showToast
 }) => {
-  const isAdmin = resolveEffectiveRole(state).isAdmin;
   const [selectedReqId, setSelectedReqId] = useState(preselectedRequestId || '');
   const [selectedMatId, setSelectedMatId] = useState('');
   const [location, setLocation] = useState<StorageLocation>('CK');
+  const [selectedLineId, setSelectedLineId] = useState('');
+  const [binCode, setBinCode] = useState('');
   const [requestedQty, setRequestedQty] = useState<number>(0);
   const [receivedQty, setReceivedQty] = useState<string>('');
   const [batchLotNumber, setBatchLotNumber] = useState('');
@@ -127,6 +127,8 @@ export const PenerimaanView: React.FC<PenerimaanViewProps> = ({
         } else {
           setLocation('WINEROTO');
         }
+        setSelectedLineId(req.lineId || '');
+        setBinCode('');
 
         const bagStd = req.packageSizeKg || (mat?.weightKg === 15 ? 15 : mat?.weightKg === 20 ? 20 : mat?.weightKg === 50 ? 50 : 25);
         setStandardBagWeight(bagStd);
@@ -186,12 +188,7 @@ export const PenerimaanView: React.FC<PenerimaanViewProps> = ({
   const variancePercent = standardTotalKg > 0 ? (weightVarianceKg / standardTotalKg) * 100 : 0;
   const averageWeightPerBag = totalZakCount > 0 ? totalActualWeightKg / totalZakCount : 0;
 
-  // Sync receivedQty with totalActualWeightKg when zak correction is active
-  useEffect(() => {
-    if (isZakCorrection && zakGroups.length > 0) {
-      setReceivedQty(totalActualWeightKg.toFixed(4));
-    }
-  }, [isZakCorrection, totalActualWeightKg]);
+  // Saat koreksi zak aktif, qty fisik hanya berasal dari tabel timbangan (satu sumber kebenaran).
 
   // Handlers for Zak Groups
   const handleAddZakGroup = () => {
@@ -325,6 +322,9 @@ export const PenerimaanView: React.FC<PenerimaanViewProps> = ({
     }
 
     const hasVariance = Math.abs(qty - requestedQty) > 0.0001 && requestedQty > 0;
+    const selectedLine = (state.master.productionLines || []).find(
+      line => line.id === selectedLineId
+    );
 
     // Generate informative breakdown note for audit & records
     let finalNotes = notes;
@@ -352,6 +352,9 @@ export const PenerimaanView: React.FC<PenerimaanViewProps> = ({
       receivedQty: qty,
       shift: deliveryShift, // SOP Rule: Pengiriman material dilakukan di shift 1 dan 2
       location,
+      lineId: selectedLine?.id,
+      lineName: selectedLine?.name,
+      binCode: binCode.trim() || undefined,
       batchLotNumber: batchLotNumber || `LOT-${Date.now().toString().slice(-6)}`,
       status: hasVariance || (isZakCorrection && Math.abs(weightVarianceKg) > 0.01) ? 'Discrepancy' : 'Received',
       notes: finalNotes,
@@ -366,6 +369,8 @@ export const PenerimaanView: React.FC<PenerimaanViewProps> = ({
     // Reset form
     setSelectedReqId('');
     setSelectedMatId('');
+    setSelectedLineId('');
+    setBinCode('');
     setRequestedQty(0);
     setReceivedQty('');
     setBatchLotNumber('');
@@ -391,6 +396,8 @@ export const PenerimaanView: React.FC<PenerimaanViewProps> = ({
       r.receiptNumber.toLowerCase().includes(query) ||
       (mObj && mObj.name.toLowerCase().includes(query)) ||
       (r.batchLotNumber && r.batchLotNumber.toLowerCase().includes(query)) ||
+      (r.lineName && r.lineName.toLowerCase().includes(query)) ||
+      (r.binCode && r.binCode.toLowerCase().includes(query)) ||
       r.location.toLowerCase().includes(query)
     );
   });
@@ -473,17 +480,6 @@ export const PenerimaanView: React.FC<PenerimaanViewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          {isAdmin && onOpenStockAdjustment && (
-            <button
-              type="button"
-              onClick={() => onOpenStockAdjustment(selectedMatId || undefined)}
-              className="shrink-0 px-3 py-1.5 bg-amber-500/20 hover:bg-amber-500/30 text-ink-amber border border-amber-500/40 rounded-xl text-xs font-semibold flex items-center space-x-1.5 transition active:scale-95 shadow-xs whitespace-nowrap"
-              title="Buka Penyesuaian Saldo Awal Material (Akses Administrator)"
-            >
-              <Scale className="w-3.5 h-3.5" />
-              <span>Adjust Saldo Awal</span>
-            </button>
-          )}
           {onSwitchTab && (
             <button
               type="button"
@@ -504,7 +500,7 @@ export const PenerimaanView: React.FC<PenerimaanViewProps> = ({
             <div className="p-1.5 rounded-lg bg-emerald-500/10 text-ink-emerald">
               <Truck className="w-4 h-4" />
             </div>
-            <span>Pencatatan Kedatangan & Penerimaan Fisik Material</span>
+            <span>Inbound & Penempatan Material per Lini</span>
           </h3>
           <div className="flex flex-wrap items-center gap-2 text-[11px] text-ink-secondary">
             <button
@@ -527,16 +523,6 @@ export const PenerimaanView: React.FC<PenerimaanViewProps> = ({
             <span className="whitespace-nowrap">
               Pending Request: <strong className="text-ink-amber tabular-nums">{pendingRequests.length}</strong>
             </span>
-            {isAdmin && onOpenStockAdjustment && selectedMatId && (
-              <button
-                type="button"
-                onClick={() => onOpenStockAdjustment(selectedMatId)}
-                className="text-[10px] text-ink-amber hover:text-ink-amber underline font-sans font-semibold whitespace-nowrap"
-                title="Sesuaikan Saldo Awal Material Ini"
-              >
-                (Adjust Saldo Awal)
-              </button>
-            )}
             <button
               type="button"
               onClick={() => setIsReceiveFormOpen(prev => !prev)}
@@ -713,6 +699,41 @@ export const PenerimaanView: React.FC<PenerimaanViewProps> = ({
                 <span>Pipa feeding aktif. Menambah persediaan Storage Tank Liquid.</span>
               </span>
             )}
+          </div>
+
+          {/* Penempatan lini produksi & bin fisik */}
+          <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-2 rounded-xl bg-tint-cyan/40 border border-tint-cyan-border p-2.5">
+            <div>
+              <label className="block text-[11px] font-semibold text-ink-cyan mb-1 flex items-center gap-1.5">
+                <Layers className="w-3.5 h-3.5" />
+                Lini Produksi Tujuan
+              </label>
+              <select
+                value={selectedLineId}
+                onChange={e => setSelectedLineId(e.target.value)}
+                className="min-h-[40px] w-full bg-elevated border border-border-strong rounded-xl px-3 py-2 text-ink-primary focus:outline-none focus:border-accent-primary"
+              >
+                <option value="">-- Belum ditempatkan --</option>
+                {(state.master.productionLines || []).map(line => (
+                  <option key={line.id} value={line.id}>
+                    {line.code ? `[${line.code}] ` : ''}{line.name}{line.isActive ? '' : ' (nonaktif)'}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-ink-cyan mb-1 flex items-center gap-1.5">
+                <Warehouse className="w-3.5 h-3.5" />
+                Bin / Rak Fisik (opsional)
+              </label>
+              <input
+                type="text"
+                value={binCode}
+                onChange={e => setBinCode(e.target.value)}
+                placeholder="Contoh: CK-01 / RAK-B2"
+                className="min-h-[40px] w-full bg-elevated border border-border-strong rounded-xl px-3 py-2 text-ink-primary font-mono placeholder:text-ink-muted focus:outline-none focus:border-accent-primary"
+              />
+            </div>
           </div>
 
           {/* Lot / Batch Code */}
@@ -1023,13 +1044,14 @@ export const PenerimaanView: React.FC<PenerimaanViewProps> = ({
                 type="number"
                 step="0.0001"
                 required
-                value={receivedQty}
+                disabled={isZakCorrection}
+                value={isZakCorrection ? totalActualWeightKg.toFixed(4) : receivedQty}
                 onChange={(e) => setReceivedQty(e.target.value)}
                 placeholder="0.0000"
-                className={`w-full bg-elevated border rounded-xl px-3 py-2 text-ink-primary font-mono font-bold focus:outline-none ${
+                className={`w-full border rounded-xl px-3 py-2 text-ink-primary font-mono font-bold focus:outline-none ${
                   isZakCorrection
-                    ? 'border-amber-500/60 text-ink-emerald focus:border-amber-400'
-                    : 'border-emerald-500/50 text-ink-emerald focus:border-emerald-400'
+                    ? 'bg-surface border-amber-500/60 text-ink-emerald cursor-not-allowed'
+                    : 'bg-elevated border-emerald-500/50 text-ink-emerald focus:border-emerald-400'
                 }`}
               />
             </div>
@@ -1165,6 +1187,12 @@ export const PenerimaanView: React.FC<PenerimaanViewProps> = ({
                           }`}>
                             {rec.location}
                           </span>
+                          {(rec.lineName || rec.binCode) && (
+                            <span className="block text-[10px] text-ink-secondary mt-1">
+                              {rec.lineName || 'Belum ditempatkan'}
+                              {rec.binCode ? ` · ${rec.binCode}` : ''}
+                            </span>
+                          )}
                         </td>
                         <td className="py-3 px-3 text-center">
                           <span className={`px-2 py-0.5 rounded text-[10px] border font-medium ${

@@ -139,7 +139,6 @@ export function ViewRouter() {
           state={state}
           onReceiveMaterial={erp.handleReceiveMaterial}
           preselectedRequestId={erp.preselectedRequestId}
-          onOpenStockAdjustment={erp.handleOpenStockAdjustment}
           onSwitchTab={erp.handleSwitchTab}
           showToast={showToast}
         />
