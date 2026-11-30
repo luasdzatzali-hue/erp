@@ -267,11 +267,7 @@ export function useMasterData({
       adjustedBy: currentState.currentSession?.name || 'Administrator',
       notes: adjustments.notes
     };
-    adjRecord.ledger = {
-      movements: buildAdjustmentMovements(adjRecord, getActiveActorEmail())
-    };
-
-    dispatchAppendTx(toTransactionDocFromAdjustment(adjRecord, getActiveActorEmail()));
+    dispatchAppendTx(toTransactionDocFromAdjustment({ ...adjRecord, ledger: { movements: buildAdjustmentMovements(adjRecord, getActiveActorEmail()) } }, getActiveActorEmail()));
 
     setState(prev => ({
       ...prev,

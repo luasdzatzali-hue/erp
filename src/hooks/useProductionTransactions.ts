@@ -8,9 +8,7 @@ import {
   MachineChangeoverChecklist,
   MachineChangeoverRecord,
   MaterialReceipt,
-  MaterialRejectLog,
   MaterialRequest,
-  MaterialStockAdjustment,
   MaterialUsage,
   ProductionStopLog,
   ShiftNumber,
@@ -22,14 +20,12 @@ import {
   WipBatchPauseLog,
   WipProductionBatch
 } from '../types';
-import { DEFAULT_STATE, getSampleState } from '../utils/storage';
+import { getSampleState } from '../utils/storage';
 import {
-  deleteTransactionsByTypes,
   RecordAuditLogParams,
   toTransactionDocFromCartonProd,
   toTransactionDocFromReceipt,
   toTransactionDocFromAdjustment,
-  toTransactionDocFromRejectLog,
   toTransactionDocFromRequest,
   toTransactionDocFromTankLog,
   toTransactionDocFromUsage,
@@ -43,18 +39,15 @@ import { calculateMissedProduction } from '../utils/productionReconcile';
 import { playWipCompletionChime } from '../utils/soundAlarm';
 import { sanitizeTextInput } from '../utils/security';
 import {
-  buildReceiptLedger,
-  buildReceiptNumber,
-  hasReceiptForRequest
-} from '../utils/receiptLedger';
-import {
-  buildLedgerFromTransactions,
-  buildRejectMovement,
-  buildTransferMovement,
-  buildUsageCorrectionMovements,
-  buildUsageDeletionMovement,
-  buildUsageMovement
-} from '../utils/transactionLedger';
+  createReceiptWithLedger,
+  createTransferUsage,
+  createUsageCorrectionAdjustment,
+  createUsageDeletionAdjustment,
+  createUsageWithLedger,
+  projectLedgerFromState
+} from '../utils/stockMutationPayloads';
+import { useMaterialRejectRecorder } from './useMaterialRejectRecorder';
+import { useProductionResets } from './useProductionResets';
 import type { AutoCartonBufferEntry } from './useFirebaseSyncManager';
 
 export interface TankAuditItemInput {
@@ -129,130 +122,22 @@ export function useProductionTransactions({
 }: UseProductionTransactionsParams) {
   const [alarmWipBatch, setAlarmWipBatch] = useState<WipProductionBatch | null>(null);
 
-  const projectLedger = useCallback(
-    () =>
-      buildLedgerFromTransactions({
-        materials: stateRef.current.master.materials,
-        receipts: stateRef.current.transactions.receipts || [],
-        usages: stateRef.current.transactions.usages || [],
-        rejectLogs: stateRef.current.transactions.rejectLogs || [],
-        stockAdjustments: stateRef.current.transactions.stockAdjustments || []
-      }),
-    [stateRef]
-  );
 
-  // 1. Reset All Data
-  const handleResetAll = () => {
-    autoCartonBufferRef.current.clear();
-    pendingTxDocsRef.current.clear();
-    markExplicitOperationsWrite();
-    if (
-      getEffectiveRoleForState().canWriteCloudMaster &&
-      cloudAuthRole === 'ADMINISTRATOR' &&
-      stateRef.current.cloudWorkspaceId
-    ) {
-      void deleteTransactionsByTypes(stateRef.current.cloudWorkspaceId, [
-        'REQUEST',
-        'RECEIPT',
-        'USAGE',
-        'CARTON_PROD',
-        'TANK_LOG',
-        'ADJUSTMENT',
-        'REJECT_LOG'
-      ]).catch(err => console.error('Reset all transactions cloud error:', err));
-    }
-    setState(prev => ({
-      ...DEFAULT_STATE,
-      factoryName: prev.factoryName,
-      cloudWorkspaceId: prev.cloudWorkspaceId,
-      cloudOwnerUid: prev.cloudOwnerUid,
-      isAuthenticated: prev.isAuthenticated,
-      currentUserRole: prev.currentUserRole,
-      currentSession: prev.currentSession,
-      adminPin: prev.adminPin,
-      adminGoogleEmails: prev.adminGoogleEmails,
-      workspaceAccessConfig: prev.workspaceAccessConfig,
-      currentAdminUser: prev.currentAdminUser,
-      registeredOperators: prev.registeredOperators,
-      registeredManagement: prev.registeredManagement,
-      tank: {
-        ...DEFAULT_STATE.tank,
-        level: 0.0
-      }
-    }));
-    showToast('Kategori 1: Semua data sistem (Master & Transaksi) berhasil di-reset bersih');
-  };
-
-  // 3. Reset Data Stock Material Diterima (CK, WINEROTO & Storage Tank Liquid)
-  const handleResetStockReceipts = () => {
-    markExplicitOperationsWrite();
-    if (
-      getEffectiveRoleForState().canWriteCloudMaster &&
-      cloudAuthRole === 'ADMINISTRATOR' &&
-      stateRef.current.cloudWorkspaceId
-    ) {
-      void deleteTransactionsByTypes(stateRef.current.cloudWorkspaceId, ['RECEIPT']).catch(err =>
-        console.error('Reset receipts cloud error:', err)
-      );
-    }
-    setState(prev => ({
-      ...prev,
-      transactions: {
-        ...prev.transactions,
-        receipts: []
-      },
-      tank: {
-        ...prev.tank,
-        level: 0.0
-      }
-    }));
-    showToast('Kategori 3: Data stok diterima di CK, WINEROTO, dan Tangki Liquid berhasil di-reset');
-  };
-
-  // 4. Reset Data Pemesanan RM (Permintaan Material)
-  const handleResetRequests = () => {
-    markExplicitOperationsWrite();
-    if (
-      getEffectiveRoleForState().canWriteCloudMaster &&
-      cloudAuthRole === 'ADMINISTRATOR' &&
-      stateRef.current.cloudWorkspaceId
-    ) {
-      void deleteTransactionsByTypes(stateRef.current.cloudWorkspaceId, ['REQUEST']).catch(err =>
-        console.error('Reset requests cloud error:', err)
-      );
-    }
-    setState(prev => ({
-      ...prev,
-      transactions: {
-        ...prev.transactions,
-        requests: []
-      }
-    }));
-    showToast('Kategori 4: Data pemesanan / permintaan bahan baku (RM) berhasil di-reset');
-  };
-
-  // 5. Reset Data Pemakaian Material & WIP
-  const handleResetUsages = () => {
-    markExplicitOperationsWrite();
-    if (
-      getEffectiveRoleForState().canWriteCloudMaster &&
-      cloudAuthRole === 'ADMINISTRATOR' &&
-      stateRef.current.cloudWorkspaceId
-    ) {
-      void deleteTransactionsByTypes(stateRef.current.cloudWorkspaceId, ['USAGE']).catch(err =>
-        console.error('Reset usages cloud error:', err)
-      );
-    }
-    setState(prev => ({
-      ...prev,
-      transactions: {
-        ...prev.transactions,
-        usages: [],
-        wipBatches: []
-      }
-    }));
-    showToast('Kategori 5: Data pemakaian bahan baku dan perintah kerja batch WIP berhasil di-reset');
-  };
+  const {
+    handleResetAll,
+    handleResetStockReceipts,
+    handleResetRequests,
+    handleResetUsages
+  } = useProductionResets({
+    setState,
+    stateRef,
+    cloudAuthRole,
+    getEffectiveRoleForState,
+    markExplicitOperationsWrite,
+    autoCartonBufferRef,
+    pendingTxDocsRef,
+    showToast
+  });
 
   // Load sample dataset
   const handleLoadSampleData = () => {
@@ -288,22 +173,20 @@ export function useProductionTransactions({
   ) => {
     const now = new Date().toISOString().slice(0, 10);
     const transferId = Date.now().toString();
-
-    const newUsage: MaterialUsage = {
-      id: `usg_tf_${transferId}`,
-      usageNumber: `TF-OUT-${transferId.slice(-4)}`,
-      date: now,
+    const nowIso = new Date().toISOString();
+    const actorEmail = getActiveActorEmail();
+    const newUsage = createTransferUsage({
+      materialId,
       skuId: state.master.skus[0]?.id || 'SKU_TRANSFER',
       wipId: state.master.wips[0]?.id || 'WIP_TRANSFER',
-      materialId,
+      from,
+      to,
       qty,
-      batch: 1,
-      usageQty: qty,
-      sourceLocation: from,
-      operatorName: 'Sistem Mutasi Gudang',
-      notes: `Transfer stok dari ${from} ke ${to}`
-    };
-
+      transferId,
+      actorEmail,
+      occurredAt: nowIso,
+      state: projectLedgerFromState(stateRef.current)
+    });
     const newReceipt: MaterialReceipt = {
       id: `rec_tf_${transferId}`,
       receiptNumber: `TF-IN-${transferId.slice(-4)}`,
@@ -316,21 +199,7 @@ export function useProductionTransactions({
       status: 'Received',
       notes: `Diterima dari mutasi gudang ${from}`
     };
-
-    const nowIso = new Date().toISOString();
-    const actorEmail = getActiveActorEmail();
-    const transferMovement = buildTransferMovement(
-      materialId,
-      from,
-      to,
-      qty,
-      transferId,
-      actorEmail,
-      nowIso,
-      projectLedger()
-    );
-    newUsage.ledger = { movement: transferMovement };
-    // Receipt tetap ditulis sebagai cermin derivasi lama, tanpa ledger, agar tidak double-count.
+    // Receipt lama tetap jadi cermin derivasi tanpa ledger agar tidak double-count.
     dispatchAppendTx(toTransactionDocFromUsage(newUsage, actorEmail, state.master.skus, nowIso));
     dispatchAppendTx(toTransactionDocFromReceipt(newReceipt, actorEmail, nowIso));
     markExplicitOperationsWrite();
@@ -2826,26 +2695,18 @@ export function useProductionTransactions({
   // Receive Material
   const handleReceiveMaterial = (receiptData: Omit<MaterialReceipt, 'id' | 'receiptNumber' | 'date'>) => {
     const currentState = stateRef.current;
-
-    if (hasReceiptForRequest(currentState.transactions.receipts, receiptData.requestId)) {
+    const nowIso = new Date().toISOString();
+    const actorEmail = getActiveActorEmail();
+    const newReceipt = createReceiptWithLedger(
+      receiptData,
+      currentState.transactions.receipts,
+      actorEmail,
+      nowIso
+    );
+    if (!newReceipt) {
       showToast('Permintaan ini sudah memiliki penerimaan. Tidak bisa diterima dua kali.', true);
       return;
     }
-
-    const nowIso = new Date().toISOString();
-    const receiptNumber = buildReceiptNumber(
-      currentState.transactions.receipts.map(receipt => receipt.receiptNumber),
-      nowIso
-    );
-    const newReceipt: MaterialReceipt = {
-      ...receiptData,
-      id: `rec_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`,
-      receiptNumber,
-      date: nowIso.slice(0, 10)
-    };
-
-    const actorEmail = getActiveActorEmail();
-    newReceipt.ledger = buildReceiptLedger(newReceipt, actorEmail, nowIso);
     dispatchAppendTx(toTransactionDocFromReceipt(newReceipt, actorEmail, nowIso));
     logAuditTrail?.({
       module: 'INBOUND',
@@ -2919,22 +2780,19 @@ export function useProductionTransactions({
     usageData: Omit<MaterialUsage, 'id' | 'usageNumber' | 'date'> & { date?: string }
   ) => {
     const currentState = stateRef.current;
-    const liveShift = getCurrentShift().shift;
+    const liveShift = usageData.shift || getCurrentShift().shift;
     const count = currentState.transactions.usages.length + 1;
     const nowIso = new Date().toISOString();
     const usageNumber = `USG-${nowIso.slice(0, 7).replace('-', '')}-${String(count).padStart(3, '0')}`;
-    const newUsage: MaterialUsage = {
-      ...usageData,
-      shift: usageData.shift || liveShift,
-      id: `use_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`,
-      usageNumber,
-      date: usageData.date || nowIso.slice(0, 10)
-    };
-
     const actorEmail = getActiveActorEmail();
-    newUsage.ledger = {
-      movement: buildUsageMovement(newUsage, actorEmail, nowIso, projectLedger())
-    };
+    const newUsage = createUsageWithLedger(
+      usageData,
+      usageNumber,
+      liveShift,
+      actorEmail,
+      nowIso,
+      projectLedgerFromState(currentState)
+    );
     dispatchAppendTx(
       toTransactionDocFromUsage(newUsage, actorEmail, currentState.master.skus, nowIso)
     );
@@ -3004,36 +2862,16 @@ export function useProductionTransactions({
       sourceLocation: nextLocation
     };
     const correctionReason = reasonNote?.trim() || 'Koreksi pemakaian shift aktif';
-    const correctionMovements = buildUsageCorrectionMovements(
+    const correction = createUsageCorrectionAdjustment({
       existing,
-      nextUsage,
+      next: nextUsage,
+      materials: currentState.master.materials,
       actorEmail,
-      nowIso,
-      correctionReason,
-      projectLedger()
-    );
-
-    if (correctionMovements.length > 0) {
-      const material = currentState.master.materials.find(m => m.id === existing.materialId);
-      const correction: MaterialStockAdjustment = {
-        id: `adj_use_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-        adjustmentNumber: `ADJ-USG-${nowIso.slice(0, 10).replace(/-/g, '')}-${existing.id.slice(-4)}`,
-        date: nowIso.slice(0, 10),
-        timestamp: nowIso,
-        materialId: existing.materialId,
-        materialName: material?.name || existing.materialId,
-        materialCode: material?.code,
-        location: nextLocation,
-        previousInitialStockKg: existing.usageQty,
-        newInitialStockKg: nextQty,
-        deltaKg: nextQty - existing.usageQty,
-        reason: `[LEDGER] ${correctionReason}`,
-        adjustedBy: actorEmail,
-        notes: `Koreksi ${existing.usageNumber}`,
-        ledger: { movements: correctionMovements }
-      };
-      dispatchAppendTx(toTransactionDocFromAdjustment(correction, actorEmail));
-    }
+      occurredAt: nowIso,
+      reason: correctionReason,
+      state: projectLedgerFromState(currentState)
+    });
+    if (correction) dispatchAppendTx(toTransactionDocFromAdjustment(correction, actorEmail));
 
     markExplicitOperationsWrite();
 
@@ -3113,32 +2951,14 @@ export function useProductionTransactions({
 
     const actorEmail = getActiveActorEmail();
     const nowIso = new Date().toISOString();
-    const deleteReason = reasonNote?.trim() || 'Penghapusan transaksi pemakaian shift aktif';
-    const deleteMovement = buildUsageDeletionMovement(
+    const correction = createUsageDeletionAdjustment({
       existing,
+      materials: currentState.master.materials,
       actorEmail,
-      nowIso,
-      deleteReason,
-      projectLedger()
-    );
-    const material = currentState.master.materials.find(m => m.id === existing.materialId);
-    const correction: MaterialStockAdjustment = {
-      id: `adj_del_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-      adjustmentNumber: `ADJ-USG-DEL-${nowIso.slice(0, 10).replace(/-/g, '')}-${existing.id.slice(-4)}`,
-      date: nowIso.slice(0, 10),
-      timestamp: nowIso,
-      materialId: existing.materialId,
-      materialName: material?.name || existing.materialId,
-      materialCode: material?.code,
-      location: existing.sourceLocation,
-      previousInitialStockKg: existing.usageQty,
-      newInitialStockKg: 0,
-      deltaKg: -existing.usageQty,
-      reason: `[LEDGER] ${deleteReason}`,
-      adjustedBy: actorEmail,
-      notes: `Pembatalan ${existing.usageNumber}`,
-      ledger: { movements: [deleteMovement] }
-    };
+      occurredAt: nowIso,
+      reason: reasonNote?.trim() || 'Penghapusan transaksi pemakaian shift aktif',
+      state: projectLedgerFromState(currentState)
+    });
     dispatchAppendTx(toTransactionDocFromAdjustment(correction, actorEmail));
 
     markExplicitOperationsWrite();
@@ -3836,35 +3656,14 @@ export function useProductionTransactions({
   };
 
   // Record Material Reject from Station Monitors (Line / Central Kitchen)
-  const handleRecordMaterialReject = useCallback(
-    (log: MaterialRejectLog) => {
-      const actorEmail = getActiveActorEmail();
-      const enrichedLog: MaterialRejectLog = { ...log };
-      const movement = buildRejectMovement(enrichedLog, actorEmail, projectLedger());
-      if (movement) enrichedLog.ledger = { movement };
-      dispatchAppendTx(toTransactionDocFromRejectLog(enrichedLog, actorEmail));
-      setState(prev => ({
-        ...prev,
-        transactions: {
-          ...prev.transactions,
-          rejectLogs: [enrichedLog, ...(prev.transactions.rejectLogs || [])]
-        }
-      }));
-      setTimeout(() => {
-        syncShiftOeeSnapshot?.({
-          dateStr: enrichedLog.date || enrichedLog.timestamp.slice(0, 10),
-          shift: enrichedLog.shift,
-          lineId: enrichedLog.lineId
-        });
-      }, 80);
-      showToast(
-        movement
-          ? `Reject mandiri ${enrichedLog.materialName} (${enrichedLog.rejectQtyKg.toFixed(2)} kg) dicatat & stok ${enrichedLog.sourceLocation} dipotong sekali.`
-          : `Reject ${enrichedLog.materialName} (${enrichedLog.rejectQtyKg.toFixed(2)} kg) dicatat. Qty sudah termasuk usageQty, stok tidak dipotong dua kali.`
-      );
-    },
-    [dispatchAppendTx, getActiveActorEmail, projectLedger, syncShiftOeeSnapshot, showToast, setState]
-  );
+  const handleRecordMaterialReject = useMaterialRejectRecorder({
+    setState,
+    dispatchAppendTx,
+    getActiveActorEmail,
+    projectLedger: () => projectLedgerFromState(stateRef.current),
+    syncShiftOeeSnapshot,
+    showToast
+  });
 
   return {
     alarmWipBatch,
