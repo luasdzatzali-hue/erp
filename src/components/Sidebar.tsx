@@ -26,7 +26,8 @@ import {
   CalendarRange,
   PanelLeftClose,
   PanelLeftOpen,
-  Menu
+  Menu,
+  Warehouse
 } from 'lucide-react';
 import { AppState } from '../types';
 import { getCurrentShift } from '../utils/shifts';
@@ -161,14 +162,21 @@ export const Sidebar: React.FC<SidebarProps> = ({
         },
         {
           id: 'penerimaan',
-          label: 'Penerimaan Fisik',
+          label: 'Inbound & FIFO Log',
           tab: 'penerimaan',
           icon: Truck,
           visible: !isManagement
         },
         {
+          id: 'stock-onhand',
+          label: 'Saldo On-Hand',
+          tab: 'stock-onhand',
+          icon: Warehouse,
+          visible: true
+        },
+        {
           id: 'pemakaian',
-          label: 'Work Order WIP',
+          label: 'Pemakaian WIP',
           tab: 'pemakaian',
           icon: Layers,
           badge: activeBatchCount > 0 ? activeBatchCount : undefined,

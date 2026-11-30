@@ -33,6 +33,8 @@ interface PlantTelemetryAndStockPanelProps {
   focusedLineId?: string | null;
   onOpenTankModal: () => void;
   onSwitchTab: (tab: AppState['currentTab']) => void;
+  onOpenOnHand?: () => void;
+  compactStockSummary?: boolean;
   onTransferStock: (materialId: string, from: StorageLocation, to: StorageLocation, qty: number) => void;
   onOpenPdfModal?: () => void;
   onOpenStationMonitor?: (station: { type: 'line' | 'ck'; id: string }) => void;
@@ -47,6 +49,8 @@ export const PlantTelemetryAndStockPanel: React.FC<PlantTelemetryAndStockPanelPr
   focusedLineId,
   onOpenTankModal,
   onSwitchTab,
+  onOpenOnHand,
+  compactStockSummary = false,
   onTransferStock,
   onOpenPdfModal,
   onOpenStationMonitor,
@@ -598,18 +602,28 @@ export const PlantTelemetryAndStockPanel: React.FC<PlantTelemetryAndStockPanelPr
             </div>
           </div>
 
-          <div className="flex justify-between items-center text-[11px] text-ink-secondary mt-3 pt-2 border-t border-border-subtle">
+          <div className="flex flex-wrap justify-between items-center gap-2 text-[11px] text-ink-secondary mt-3 pt-2 border-t border-border-subtle">
             <span className="font-mono">CK · WINEROTO</span>
-            {!isManagement && (
+            <div className="flex flex-wrap items-center gap-3">
+              {!isManagement && (
+                <button
+                  type="button"
+                  onClick={() => setShowTransferModal(true)}
+                  className="min-h-[44px] text-accent-primary hover:underline font-semibold flex items-center gap-1 whitespace-nowrap shrink-0"
+                >
+                  <span>Mutasi Stok</span>
+                  <ArrowRightLeft className="w-3 h-3" />
+                </button>
+              )}
               <button
                 type="button"
-                onClick={() => setShowTransferModal(true)}
-                className="text-accent-primary hover:underline font-semibold flex items-center gap-1 whitespace-nowrap shrink-0"
+                onClick={() => (onOpenOnHand ? onOpenOnHand() : onSwitchTab('stock-onhand'))}
+                className="min-h-[44px] text-ink-cyan hover:underline font-semibold flex items-center gap-1 whitespace-nowrap shrink-0"
               >
-                <span>Mutasi Stok</span>
-                <ArrowRightLeft className="w-3 h-3" />
+                <span>Saldo On-Hand</span>
+                <ArrowRight className="w-3 h-3" />
               </button>
-            )}
+            </div>
           </div>
         </div>
       </div>
@@ -1014,7 +1028,7 @@ export const PlantTelemetryAndStockPanel: React.FC<PlantTelemetryAndStockPanelPr
       )}
 
       {/* Main Stock Inventory Table */}
-      {(activeViewTab === 'all' || activeViewTab === 'materials') && (
+      {!compactStockSummary && (activeViewTab === 'all' || activeViewTab === 'materials') && (
         <div className="bg-surface border border-border-subtle rounded-xl overflow-hidden">
           <div className="p-4 border-b border-border-subtle flex flex-col md:flex-row items-start md:items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">

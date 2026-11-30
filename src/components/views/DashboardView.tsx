@@ -466,6 +466,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         focusedLineId={focusedLineId}
         onOpenTankModal={onOpenTankModal}
         onSwitchTab={onSwitchTab}
+        onOpenOnHand={() => onSwitchTab('stock-onhand')}
+        compactStockSummary
         onTransferStock={onTransferStock}
         onOpenPdfModal={onOpenPdfModal}
         onOpenStationMonitor={onOpenStationMonitor}

@@ -797,7 +797,7 @@ export interface AppState {
   adminGoogleEmails?: string[]; // Daftar email Google yang didaftarkan sebagai Administrator
   workspaceAccessConfig?: WorkspaceAccessConfig; // Konfigurasi akses workspace tersinkronisasi dari Cloud
   currentAdminUser?: AdminGoogleUser | null;
-  currentTab: 'admin-portal' | 'dashboard' | 'weekly-planning' | 'tank-monitoring' | 'shift-summary' | 'permintaan' | 'penerimaan' | 'pemakaian' | 'master' | 'bom-calculator' | 'reports' | 'contact' | 'sheets-sync';
+  currentTab: 'admin-portal' | 'dashboard' | 'weekly-planning' | 'tank-monitoring' | 'shift-summary' | 'permintaan' | 'penerimaan' | 'stock-onhand' | 'pemakaian' | 'master' | 'bom-calculator' | 'reports' | 'contact' | 'sheets-sync';
   master: {
     materials: Material[];
     wips: WIP[];
