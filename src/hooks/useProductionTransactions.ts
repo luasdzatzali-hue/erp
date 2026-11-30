@@ -40,6 +40,11 @@ import { getAllTanksForWip, checkRunHoldingTankAvailability } from '../utils/sku
 import { calculateMissedProduction } from '../utils/productionReconcile';
 import { playWipCompletionChime } from '../utils/soundAlarm';
 import { sanitizeTextInput } from '../utils/security';
+import {
+  buildReceiptLedger,
+  buildReceiptNumber,
+  hasReceiptForRequest
+} from '../utils/receiptLedger';
 import type { AutoCartonBufferEntry } from './useFirebaseSyncManager';
 
 export interface TankAuditItemInput {
@@ -2787,9 +2792,17 @@ export function useProductionTransactions({
   // Receive Material
   const handleReceiveMaterial = (receiptData: Omit<MaterialReceipt, 'id' | 'receiptNumber' | 'date'>) => {
     const currentState = stateRef.current;
-    const count = currentState.transactions.receipts.length + 1;
+
+    if (hasReceiptForRequest(currentState.transactions.receipts, receiptData.requestId)) {
+      showToast('Permintaan ini sudah memiliki penerimaan. Tidak bisa diterima dua kali.', true);
+      return;
+    }
+
     const nowIso = new Date().toISOString();
-    const receiptNumber = `RCV-${nowIso.slice(0, 7).replace('-', '')}-${String(count).padStart(3, '0')}`;
+    const receiptNumber = buildReceiptNumber(
+      currentState.transactions.receipts.map(receipt => receipt.receiptNumber),
+      nowIso
+    );
     const newReceipt: MaterialReceipt = {
       ...receiptData,
       id: `rec_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`,
@@ -2798,6 +2811,7 @@ export function useProductionTransactions({
     };
 
     const actorEmail = getActiveActorEmail();
+    newReceipt.ledger = buildReceiptLedger(newReceipt, actorEmail, nowIso);
     dispatchAppendTx(toTransactionDocFromReceipt(newReceipt, actorEmail, nowIso));
     logAuditTrail?.({
       module: 'INBOUND',
@@ -2814,7 +2828,9 @@ export function useProductionTransactions({
         lineName: receiptData.lineName,
         binCode: receiptData.binCode,
         batchLotNumber: receiptData.batchLotNumber,
-        shift: receiptData.shift
+        shift: receiptData.shift,
+        movementId: newReceipt.ledger?.movement.id,
+        lotId: newReceipt.ledger?.lot.id
       },
       reasonNote: 'Pencatatan penerimaan material inbound'
     });
