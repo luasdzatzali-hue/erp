@@ -1,3 +1,8 @@
+import type { StockLot, StockMovement } from './stockLedger';
+export type { StockLocationRef, StockLot, StockMovement, StockMovementType } from './stockLedger';
+import type { MaterialRejectLog } from './reject';
+export type { MaterialRejectLog, RejectCategory, RejectStationType } from './reject';
+
 export type MaterialType = 'liquid' | 'bubuk' | 'padat';
 export type MaterialSource = 'GDRM' | 'Formulasi';
 export type StorageLocation = 'CK' | 'WINEROTO' | 'STORAGE_TANK';
@@ -410,70 +415,6 @@ export interface PalletInventoryLot {
   batchLotNumber?: string;
 }
 
-/** Movement resmi untuk ledger stok. Saldo = SUM(kontribusi movement). */
-export type StockMovementType =
-  | 'OPENING'
-  | 'RECEIPT'
-  | 'TRANSFER'
-  | 'ISSUE'
-  | 'REJECT'
-  | 'ADJUST';
-
-export interface StockLocationRef {
-  area: StorageLocation;
-  lineId?: string;
-  lineName?: string;
-  binCode?: string;
-  lotId?: string;
-}
-
-/** Lot fisik yang bisa direkonsiliasi terhadap saldo movement. */
-export interface StockLot {
-  id: string;
-  workspaceId?: string;
-  materialId: string;
-  receiptId?: string;
-  receiptNumber?: string;
-  batchLotNumber?: string;
-  openedAt: string;
-  date: string;
-  shift?: ShiftNumber;
-  area: StorageLocation;
-  lineId?: string;
-  lineName?: string;
-  binCode?: string;
-  standardBagWeightKg?: number;
-  initialQtyKg: number;
-  remainingQtyKg: number;
-  sourceType: StockMovementType;
-}
-
-/** Satu perpindahan material bertanda tangan, idempoten per idempotencyKey. */
-export interface StockMovement {
-  id: string;
-  workspaceId?: string;
-  type: StockMovementType;
-  materialId: string;
-  qtyKgSigned: number;
-  occurredAt: string;
-  date: string;
-  shift?: ShiftNumber;
-  lotId?: string;
-  receiptNumber?: string;
-  batchLotNumber?: string;
-  from?: StockLocationRef;
-  to?: StockLocationRef;
-  receiptId?: string;
-  requestId?: string;
-  usageId?: string;
-  transferId?: string;
-  adjustmentId?: string;
-  reversesMovementId?: string;
-  idempotencyKey: string;
-  actorEmail: string;
-  notes?: string;
-}
-
 export interface MaterialReceipt {
   id: string;
   receiptNumber: string;
@@ -496,10 +437,7 @@ export interface MaterialReceipt {
   standardTotalKg?: number; // Total berat standar pabrikan (misal 2500 kg)
   weightVarianceKg?: number; // Selisih timbang aktual vs standar (misal -5 kg)
   zakBreakdown?: ZakReceiptBreakdown[]; // Rincian kelompok timbangan zak
-  ledger?: {
-    movement: StockMovement;
-    lot: StockLot;
-  }; // Entri ledger yang ikut tersimpan atomik bersama receipt
+  ledger?: { movement: StockMovement; lot: StockLot }; // Entri ledger atomik receipt
 }
 
 export interface MaterialStockAdjustment {
@@ -667,46 +605,6 @@ export interface TankTransferLog {
   auditReasonCategory?: TankAuditReasonCategory;
   handoverId?: string;
   notes?: string;
-}
-
-export type RejectStationType = 'LINE' | 'CENTRAL_KITCHEN';
-
-export type RejectCategory =
-  | 'KEMASAN_RUSAK'
-  | 'ADONAN_TERBUANG'
-  | 'SETTING_AWAL'
-  | 'KONTAMINASI_QC';
-
-export interface MaterialRejectLog {
-  id: string;
-  timestamp: string;
-  date: string;
-  shift: ShiftNumber;
-  stationType: RejectStationType;
-  lineId?: string;
-  lineName?: string;
-  machineId?: string;
-  machineName?: string;
-  skuId?: string;
-  skuName?: string;
-  skuCode?: string;
-  wipId?: string;
-  wipName?: string;
-  materialId: string;
-  materialCode?: string;
-  materialName: string;
-  unit: 'kg' | 'gr';
-  rejectQtyInput: number;
-  rejectQtyKg: number;
-  sourceLocation: StorageLocation;
-  equivalentCartonsLoss: number;
-  rejectCategory: RejectCategory;
-  operatorName: string;
-  notes?: string;
-  /** Default true: qty reject sudah termasuk usageQty, jadi tidak boleh dipotong lagi. */
-  includedInUsageQty?: boolean;
-  /** Hanya diisi untuk reject mandiri yang memang belum masuk usageQty. */
-  ledger?: { movement: StockMovement };
 }
 
 export interface TankState {
