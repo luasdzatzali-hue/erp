@@ -400,6 +400,7 @@ describe('Unified OEE Engine (src/utils/oeeEngine.ts)', () => {
         machineId: 'mc-mixer-1',
         machineCode: 'MX-01',
         machineName: 'Mixer Cream A',
+        // Wall-clock fixture: no Z suffix so the shift stays 1 in every TZ.
         timestamp: '2026-11-27T08:00:00.000',
         toWipId: 'wip-cream',
         toWipName: 'Adonan Cream Coklat',
@@ -430,13 +431,14 @@ describe('Unified OEE Engine (src/utils/oeeEngine.ts)', () => {
         batchSize: 1,
         batchWeightKg: 100,
         status: 'SELESAI',
-        startedAt: '2026-11-27T09:00:00.000Z',
+        startedAt: '2026-11-27T09:00:00',
         targetMachineId: 'mc-mixer-1',
         operatorName: 'Budi',
         materials: [],
         pauseLogs: [
           {
             id: 'wp-1',
+            // Wall-clock pause in Shift 1; a Z suffix would become Shift 2 in UTC+7.
             pausedAt: '2026-11-27T09:10:00.000',
             resumedAt: '2026-11-27T09:30:00.000',
             category: 'Kerusakan Mesin',
@@ -663,6 +665,7 @@ describe('Unified OEE Engine (src/utils/oeeEngine.ts)', () => {
     state.transactions.tankLogs = [
       {
         id: 'tl-scrap-1',
+        // Explicit operational date/shift keeps this fixture stable across timezones.
         timestamp: '2026-11-27T11:15:00.000', date: dateStr, shift: 1,
         tankId: 'ht-1', tankCode: 'HT-01', tankName: 'Holding Tank Cream 1',
         lineId: 'line-1', lineName: 'Line 1',
