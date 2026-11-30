@@ -24,7 +24,8 @@ import {
   Home,
   X,
   ArrowRight,
-  Cloud
+  Cloud,
+  Warehouse
 } from 'lucide-react';
 import { AppState, ProductionLine } from '../types';
 import { resolveEffectiveRole } from '../utils/roleAccess';
@@ -123,11 +124,20 @@ export const GlobalCommandPalette: React.FC<GlobalCommandPaletteProps> = ({
     {
       step: '04',
       tab: 'penerimaan',
-      label: 'Tahap 04 · Penerimaan Fisik Material',
+      label: 'Tahap 04 · Log Inbound & Pelacakan FIFO',
       subtitle: `${state.transactions.receipts.length} catatan kedatangan`,
-      keywords: 'tahap 04 penerimaan terima receipt kedatangan timbangan zak lot',
+      keywords: 'tahap 04 inbound penerimaan receipt kedatangan fifo timbangan zak lot',
       icon: Truck,
       visible: !isManagement
+    },
+    {
+      step: '04·S',
+      tab: 'stock-onhand',
+      label: 'Saldo On-Hand per Area & Lini',
+      subtitle: `${state.master.materials.length} material terdaftar`,
+      keywords: 'saldo stok onhand gudang ck wineroto tangki lini fifo',
+      icon: Warehouse,
+      visible: true
     },
     {
       step: '05',
