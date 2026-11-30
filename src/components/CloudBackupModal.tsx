@@ -2,22 +2,15 @@ import React, { useState } from 'react';
 import {
   X,
   Cloud,
-  HardDrive,
   ShieldCheck,
   Lock,
   Download,
   Upload,
   AlertTriangle,
-  CheckCircle2,
-  Copy,
-  FileText,
-  Database,
   ExternalLink,
   ShieldAlert,
-  KeyRound,
   FileCheck,
-  RefreshCw,
-  FolderOpen
+  RefreshCw
 } from 'lucide-react';
 import { AppState } from '../types';
 

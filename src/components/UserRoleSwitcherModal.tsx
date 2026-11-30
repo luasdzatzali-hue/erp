@@ -8,9 +8,7 @@ import {
   AlertCircle,
   X,
   Lock,
-  ArrowRight,
-  Eye,
-  Info
+  Eye
 } from 'lucide-react';
 import { AppState, UserRole } from '../types';
 import { verifyPasswordSlow } from '../utils/security';

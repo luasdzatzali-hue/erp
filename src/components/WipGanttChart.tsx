@@ -23,7 +23,7 @@ import {
   WipProductionBatch,
   WipTank
 } from '../types';
-import { getCurrentShift, SHIFTS_CONFIG } from '../utils/shifts';
+import { getCurrentShift } from '../utils/shifts';
 
 export interface WipGanttChartProps {
   state: AppState;

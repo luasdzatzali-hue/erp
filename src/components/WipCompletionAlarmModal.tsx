@@ -3,11 +3,7 @@ import {
   BellRing,
   CheckCircle2,
   Cylinder,
-  Layers,
-  ArrowRight,
-  Flame,
-  Volume2,
-  Sparkles
+  ArrowRight
 } from 'lucide-react';
 import { WipProductionBatch, WipTank, ProductionMachine } from '../types';
 import { playWipCompletionChime } from '../utils/soundAlarm';

@@ -1,22 +1,22 @@
 import React from 'react';
-import { Activity, Clock, History, Layers, PlayCircle } from 'lucide-react';
-import { AppState, MaterialUsage, WipProductionBatch } from '../../types';
+import { AppState, WipProductionBatch } from '../../types';
 import { useErp } from '../../context/ErpContext';
-import { MaterialQrScannerModal } from '../MaterialQrScannerModal';
-import { MaterialQrLabelModal } from '../MaterialQrLabelModal';
-import { MaterialRejectDrawer } from '../MaterialRejectDrawer';
 import { WipGanttChart } from '../WipGanttChart';
-import { WipBatchPauseModal } from '../WipBatchPauseModal';
 import { PemakaianTelemetryStrip } from './pemakaian/PemakaianTelemetryStrip';
 import { PemakaianFormSection } from './pemakaian/PemakaianFormSection';
 import { BomVariancePreviewTable } from './pemakaian/BomVariancePreviewTable';
 import { WipConsumptionPanel } from './pemakaian/WipConsumptionPanel';
 import { PemakaianHistoryList } from './pemakaian/PemakaianHistoryList';
+import { PemakaianModals } from './pemakaian/PemakaianModals';
+import { PemakaianTabs } from './pemakaian/PemakaianTabs';
+import type { PemakaianTab } from './pemakaian/PemakaianTabs';
 import { usePemakaianWorkflow } from './pemakaian/usePemakaianWorkflow';
+
+type SubmitReject = ReturnType<typeof useErp>['handleRecordMaterialReject'];
 
 interface PemakaianViewProps {
   state?: AppState;
-  onRecordUsage?: (usage: Omit<MaterialUsage, 'id' | 'usageNumber' | 'date'>) => void;
+  onSubmitReject?: SubmitReject;
   onStartWipBatch?: (batchData: Omit<WipProductionBatch, 'id' | 'batchCode' | 'status' | 'startedAt'>) => void;
   onPauseWipBatch?: (batchId: string, reason: string, category?: string) => void;
   onResumeWipBatch?: (batchId: string) => void;
@@ -30,6 +30,7 @@ interface PemakaianViewProps {
 export const PemakaianView: React.FC<PemakaianViewProps> = props => {
   const erp = useErp();
   const state = props.state ?? erp.state;
+  const onSubmitReject = props.onSubmitReject ?? erp.handleRecordMaterialReject;
   const onStartWipBatch = props.onStartWipBatch ?? erp.handleStartWipBatch;
   const onPauseWipBatch = props.onPauseWipBatch ?? erp.handlePauseWipBatch;
   const onResumeWipBatch = props.onResumeWipBatch ?? erp.handleResumeWipBatch;
@@ -71,85 +72,13 @@ export const PemakaianView: React.FC<PemakaianViewProps> = props => {
         onOpenStationMonitor={onOpenStationMonitor}
       />
 
-      {/* Control Room Workspace Selector Bar */}
-      <div className="bg-surface border border-border-subtle p-1.5 rounded-xl flex items-center justify-between gap-2 shadow-sm">
-        <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
-          <button
-            onClick={() => wf.setActiveTab('batch-order')}
-            className={`px-3 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition flex items-center gap-1.5 ${
-              wf.activeTab === 'batch-order'
-                ? 'bg-cyan-600 text-white shadow-sm'
-                : 'text-ink-secondary hover:text-ink-primary hover:bg-elevated'
-            }`}
-          >
-            <PlayCircle className="w-3.5 h-3.5" />
-            <span>1. Perintah Kerja WIP (BOM)</span>
-          </button>
-
-          <button
-            onClick={() => wf.setActiveTab('gantt-schedule')}
-            className={`px-3 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition flex items-center gap-1.5 ${
-              wf.activeTab === 'gantt-schedule'
-                ? 'bg-cyan-600 text-white shadow-sm'
-                : 'text-ink-secondary hover:text-ink-primary hover:bg-elevated'
-            }`}
-          >
-            <Activity className="w-3.5 h-3.5" />
-            <span>2. Gantt Chart Produksi WIP</span>
-          </button>
-
-          <button
-            onClick={() => wf.setActiveTab('batch-history')}
-            className={`px-3 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition flex items-center gap-1.5 ${
-              wf.activeTab === 'batch-history'
-                ? 'bg-cyan-600 text-white shadow-sm'
-                : 'text-ink-secondary hover:text-ink-primary hover:bg-elevated'
-            }`}
-          >
-            <Layers className="w-3.5 h-3.5" />
-            <span>3. Status Batch &amp; Tangki WIP ({wf.wipBatchesList.length})</span>
-          </button>
-
-          <button
-            onClick={() => wf.setActiveTab('material-history')}
-            className={`px-3 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition flex items-center gap-1.5 ${
-              wf.activeTab === 'material-history'
-                ? 'bg-cyan-600 text-white shadow-sm'
-                : 'text-ink-secondary hover:text-ink-primary hover:bg-elevated'
-            }`}
-          >
-            <History className="w-3.5 h-3.5" />
-            <span>4. Log Pemakaian Bahan Baku</span>
-          </button>
-
-          <button
-            onClick={() => wf.setActiveTab('shift-activity')}
-            className={`px-3 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition flex items-center gap-1.5 ${
-              wf.activeTab === 'shift-activity'
-                ? 'bg-cyan-600 text-white shadow-sm'
-                : 'text-ink-secondary hover:text-ink-primary hover:bg-elevated'
-            }`}
-          >
-            <Clock className="w-3.5 h-3.5" />
-            <span>5. Log Aktivitas 3 Shift</span>
-          </button>
-        </div>
-
-        {wf.activeTab === 'batch-order' && (
-          <button
-            type="button"
-            onClick={() => wf.setShowInlineGantt(v => !v)}
-            className={`hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition whitespace-nowrap shrink-0 ${
-              wf.showInlineGantt
-                ? 'bg-cyan-500/15 border-cyan-500/40 text-brand'
-                : 'bg-surface border-border-strong text-ink-secondary hover:text-ink-primary'
-            }`}
-          >
-            <Activity className="w-3.5 h-3.5" />
-            <span>{wf.showInlineGantt ? 'Sembunyikan Gantt' : 'Tampilkan Gantt'}</span>
-          </button>
-        )}
-      </div>
+      <PemakaianTabs
+        activeTab={wf.activeTab as PemakaianTab}
+        onChange={tab => wf.setActiveTab(tab)}
+        batchCount={wf.wipBatchesList.length}
+        showInlineGantt={wf.showInlineGantt}
+        onToggleInlineGantt={() => wf.setShowInlineGantt(v => !v)}
+      />
 
       {wf.activeTab === 'gantt-schedule' && (
         <WipGanttChart
@@ -266,77 +195,11 @@ export const PemakaianView: React.FC<PemakaianViewProps> = props => {
         />
       )}
 
-      <MaterialQrScannerModal
-        isOpen={wf.isQrScannerOpen}
-        onClose={() => wf.setIsQrScannerOpen(false)}
-        materials={state.master.materials}
-        title={
-          wf.wipId
-            ? `Scan QR Bahan Baku (${wf.selectedWipObj?.code || 'WIP'})`
-            : 'Scan QR Bahan Baku Produksi'
-        }
-        subtitle={
-          wf.wipId
-            ? 'Pindai QR pada kemasan bahan baku untuk memverifikasi kesesuaian resep WIP & lokasi FIFO.'
-            : 'Pindai QR bahan baku untuk mengidentifikasi material dan mencari formula WIP terkait.'
-        }
-        allowContinuous={Boolean(wf.wipId)}
-        lastFeedback={wf.qrScanFeedback}
-        onScanMatched={wf.handleQrScanMatched}
-        onOpenLabelGenerator={() => {
-          wf.setIsQrScannerOpen(false);
-          wf.setIsQrLabelOpen(true);
-        }}
-      />
-
-      <MaterialQrLabelModal
-        isOpen={wf.isQrLabelOpen}
-        onClose={() => wf.setIsQrLabelOpen(false)}
-        materials={state.master.materials}
-        initialMaterialId={wf.configuredMaterials[0]?.materialId}
-      />
-
-      <WipBatchPauseModal
-        isOpen={Boolean(wf.pauseModalBatch)}
-        batch={wf.pauseModalBatch}
-        machineLabel={
-          wf.pauseModalBatch?.targetMachineId
-            ? (() => {
-                const m = state.master.machines.find(x => x.id === wf.pauseModalBatch?.targetMachineId);
-                return m ? `${m.code} - ${m.name}` : wf.pauseModalBatch?.targetMachineName;
-              })()
-            : wf.pauseModalBatch?.targetMachineName
-        }
-        currentTime={wf.currentTime}
-        actorName={
-          state.currentAdminUser?.displayName ||
-          state.currentSession?.name ||
-          wf.pauseModalBatch?.operatorName ||
-          'Operator'
-        }
-        onClose={() => wf.setPauseModalBatch(null)}
-        onConfirmPause={(bId, reason, category) => {
-          onPauseWipBatch(bId, reason, category);
-          wf.setPauseModalBatch(null);
-        }}
-      />
-
-      <MaterialRejectDrawer
-        open={wf.isRejectDrawerOpen}
-        onOpenChange={wf.setIsRejectDrawerOpen}
+      <PemakaianModals
         state={state}
-        stationType="CENTRAL_KITCHEN"
-        shift={wf.currentLiveShift.shift}
-        dateStr={new Date().toISOString().slice(0, 10)}
-        machineId={wf.selectedMachineId || undefined}
-        machineName={wf.selectedMachObj?.name}
-        skuId={wf.skuId || undefined}
-        skuName={wf.selectedSkuObj?.name}
-        skuCode={wf.selectedSkuObj?.code}
-        wipId={wf.wipId || undefined}
-        wipName={wf.selectedWipObj?.name}
-        recipeId={wf.selectedRecipeId || undefined}
-        onSubmitReject={erp.handleRecordMaterialReject}
+        wf={wf}
+        onPauseWipBatch={onPauseWipBatch}
+        onSubmitReject={onSubmitReject}
       />
     </div>
   );

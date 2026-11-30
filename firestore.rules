@@ -421,6 +421,61 @@ service cloud.firestore {
         (!('reasonNote' in data) || (data.reasonNote is string && data.reasonNote.size() <= 500));
     }
 
+    function isValidApprovalStatus(status) {
+      return status in ['DRAFT', 'SUBMITTED', 'APPROVED'];
+    }
+
+    function canManageOpenClosure(workspaceId) {
+      return isWorkspaceAdmin(workspaceId) || isWorkspaceOperator(workspaceId);
+    }
+
+    function isApprovedClosure(data) {
+      return 'status' in data && data.status == 'APPROVED';
+    }
+
+    function isValidApprovalControlledDoc(data) {
+      return data.keys().hasAll([
+          'id',
+          'workspaceId',
+          'date',
+          'referenceId',
+          'payload',
+          'status',
+          'createdAt',
+          'createdByUid',
+          'updatedAt',
+          'updatedByUid'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'workspaceId',
+          'date',
+          'referenceId',
+          'payload',
+          'status',
+          'approvedAt',
+          'approvedByUid',
+          'approvalNote',
+          'createdAt',
+          'createdByUid',
+          'updatedAt',
+          'updatedByUid'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.workspaceId) && data.workspaceId.size() <= 64 &&
+        data.date is string && data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        isValidId(data.referenceId) &&
+        data.payload is map &&
+        isValidApprovalStatus(data.status) &&
+        (!('approvedAt' in data) || data.approvedAt == null || data.approvedAt is timestamp) &&
+        (!('approvedByUid' in data) || isValidId(data.approvedByUid)) &&
+        (!('approvalNote' in data) || (data.approvalNote is string && data.approvalNote.size() <= 500)) &&
+        data.createdAt is timestamp &&
+        isValidId(data.createdByUid) &&
+        data.updatedAt is timestamp &&
+        isValidId(data.updatedByUid);
+    }
+
     // 4. Connection Health Check (No PII, Read-Only Get)
     match /test/connection {
       allow get: if true;
@@ -881,6 +936,118 @@ service cloud.firestore {
           (!(incoming().action in ['DELETE', 'OVERRIDE']) || isWorkspaceAdmin(workspaceId)) &&
           (!(incoming().module == 'SHIFT_CORRECTION' || incoming().action in ['DELETE', 'OVERRIDE']) || ('reasonNote' in incoming() && incoming().reasonNote.size() >= 3));
         allow update: if false;
+        allow delete: if false;
+      }
+
+      match /shift_reports/{reportId} {
+        allow get: if isValidId(workspaceId) &&
+          isValidId(reportId) &&
+          isWorkspaceAuthorized(workspaceId);
+        allow list: if isValidId(workspaceId) &&
+          isWorkspaceAuthorized(workspaceId) &&
+          request.query.limit <= 300;
+        allow create: if isValidId(workspaceId) &&
+          isValidId(reportId) &&
+          isVerified() &&
+          isValidApprovalControlledDoc(incoming()) &&
+          incoming().id == reportId &&
+          incoming().workspaceId == workspaceId &&
+          incoming().createdByUid == request.auth.uid &&
+          incoming().updatedByUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          (incoming().status != 'APPROVED' ||
+            (isWorkspaceAdmin(workspaceId) &&
+             'approvedAt' in incoming() &&
+             incoming().approvedAt == request.time &&
+             'approvedByUid' in incoming() &&
+             incoming().approvedByUid == request.auth.uid)) &&
+          canManageOpenClosure(workspaceId);
+        allow update: if isValidId(workspaceId) &&
+          isValidId(reportId) &&
+          isVerified() &&
+          isValidApprovalControlledDoc(incoming()) &&
+          !isApprovedClosure(existing()) &&
+          incoming().id == reportId &&
+          incoming().workspaceId == existing().workspaceId &&
+          incoming().date == existing().date &&
+          incoming().referenceId == existing().referenceId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().createdByUid == existing().createdByUid &&
+          incoming().updatedByUid == request.auth.uid &&
+          incoming().updatedAt == request.time &&
+          (incoming().status != 'APPROVED' ||
+            (isWorkspaceAdmin(workspaceId) &&
+             'approvedAt' in incoming() &&
+             incoming().approvedAt == request.time &&
+             'approvedByUid' in incoming() &&
+             incoming().approvedByUid == request.auth.uid)) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'payload',
+            'status',
+            'approvedAt',
+            'approvedByUid',
+            'approvalNote',
+            'updatedAt',
+            'updatedByUid'
+          ]) &&
+          canManageOpenClosure(workspaceId);
+        allow delete: if false;
+      }
+
+      match /stock_opnames/{opnameId} {
+        allow get: if isValidId(workspaceId) &&
+          isValidId(opnameId) &&
+          isWorkspaceAuthorized(workspaceId);
+        allow list: if isValidId(workspaceId) &&
+          isWorkspaceAuthorized(workspaceId) &&
+          request.query.limit <= 300;
+        allow create: if isValidId(workspaceId) &&
+          isValidId(opnameId) &&
+          isVerified() &&
+          isValidApprovalControlledDoc(incoming()) &&
+          incoming().id == opnameId &&
+          incoming().workspaceId == workspaceId &&
+          incoming().createdByUid == request.auth.uid &&
+          incoming().updatedByUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          (incoming().status != 'APPROVED' ||
+            (isWorkspaceAdmin(workspaceId) &&
+             'approvedAt' in incoming() &&
+             incoming().approvedAt == request.time &&
+             'approvedByUid' in incoming() &&
+             incoming().approvedByUid == request.auth.uid)) &&
+          canManageOpenClosure(workspaceId);
+        allow update: if isValidId(workspaceId) &&
+          isValidId(opnameId) &&
+          isVerified() &&
+          isValidApprovalControlledDoc(incoming()) &&
+          !isApprovedClosure(existing()) &&
+          incoming().id == opnameId &&
+          incoming().workspaceId == existing().workspaceId &&
+          incoming().date == existing().date &&
+          incoming().referenceId == existing().referenceId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().createdByUid == existing().createdByUid &&
+          incoming().updatedByUid == request.auth.uid &&
+          incoming().updatedAt == request.time &&
+          (incoming().status != 'APPROVED' ||
+            (isWorkspaceAdmin(workspaceId) &&
+             'approvedAt' in incoming() &&
+             incoming().approvedAt == request.time &&
+             'approvedByUid' in incoming() &&
+             incoming().approvedByUid == request.auth.uid)) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'payload',
+            'status',
+            'approvedAt',
+            'approvedByUid',
+            'approvalNote',
+            'updatedAt',
+            'updatedByUid'
+          ]) &&
+          canManageOpenClosure(workspaceId);
         allow delete: if false;
       }
     }

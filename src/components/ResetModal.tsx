@@ -10,9 +10,7 @@ import {
   Cpu,
   AlertTriangle,
   ArrowRight,
-  RotateCcw,
-  CheckCircle2,
-  Droplet
+  RotateCcw
 } from 'lucide-react';
 import { AppState } from '../types';
 

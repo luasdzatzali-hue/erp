@@ -2,24 +2,15 @@ import React, { useState, useEffect } from 'react';
 import {
   Truck,
   CheckCircle2,
-  AlertCircle,
   Search,
   Droplet,
-  Warehouse,
-  Building2,
   PackageCheck,
   Scale,
   Plus,
   Trash2,
   Split,
-  Calculator,
-  AlertTriangle,
-  Info,
   ChevronDown,
   ChevronUp,
-  Package,
-  Layers,
-  Sparkles,
   Clock,
   Lock,
   QrCode,
@@ -101,8 +92,6 @@ export const PenerimaanView: React.FC<PenerimaanViewProps> = ({
 
   // Material Object
   const selectedMatObj = state.master.materials.find(m => m.id === selectedMatId);
-  const isSolidOrPowder = selectedMatObj?.type === 'bubuk' || selectedMatObj?.type === 'padat';
-  const isCkArea = location === 'CK';
 
   // Auto-detect standard bag weight from material or request
   useEffect(() => {

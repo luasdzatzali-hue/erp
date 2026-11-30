@@ -7,7 +7,6 @@ import {
   CheckCircle2,
   Filter,
   Gauge,
-  Layers,
   ShieldCheck,
   TrendingUp
 } from 'lucide-react';

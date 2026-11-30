@@ -1,9 +1,8 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { AppState, ShiftNumber } from '../types';
-import { calculateStockBalances } from './storage';
 import { calculateMaterialStockBreakdown, calculateUsageBreakdown } from './reportBreakdown';
-import { formatIndonesianDate, getCurrentShift, SHIFTS_CONFIG } from './shifts';
+import { formatIndonesianDate, SHIFTS_CONFIG } from './shifts';
 
 export interface ShiftReportOptions {
   shift: ShiftNumber | 'ALL';
@@ -23,15 +22,10 @@ export function generateShiftProductionReportPdf(
   });
 
   const selectedDate = options.dateString || new Date().toISOString().slice(0, 10);
-  const currentLiveShift = getCurrentShift();
   const shiftLabel =
     options.shift === 'ALL'
       ? 'Semua Shift (24 Jam Penuh: Shift 1, 2, 3)'
       : `Shift ${options.shift} (${SHIFTS_CONFIG[options.shift].name} • ${SHIFTS_CONFIG[options.shift].timeRange})`;
-
-  // Calculate stock balances
-  const stockBalances = calculateStockBalances(state);
-  const materialList = state.master.materials;
 
   // Filter transactions by date and shift
   const cartonLogs = (state.transactions.cartonProductions || []).filter(cp => {
