@@ -10,6 +10,7 @@ import {
   MaterialReceipt,
   MaterialRejectLog,
   MaterialRequest,
+  MaterialStockAdjustment,
   MaterialUsage,
   ProductionStopLog,
   ShiftNumber,
@@ -27,6 +28,7 @@ import {
   RecordAuditLogParams,
   toTransactionDocFromCartonProd,
   toTransactionDocFromReceipt,
+  toTransactionDocFromAdjustment,
   toTransactionDocFromRejectLog,
   toTransactionDocFromRequest,
   toTransactionDocFromTankLog,
@@ -45,6 +47,14 @@ import {
   buildReceiptNumber,
   hasReceiptForRequest
 } from '../utils/receiptLedger';
+import {
+  buildLedgerFromTransactions,
+  buildRejectMovement,
+  buildTransferMovement,
+  buildUsageCorrectionMovements,
+  buildUsageDeletionMovement,
+  buildUsageMovement
+} from '../utils/transactionLedger';
 import type { AutoCartonBufferEntry } from './useFirebaseSyncManager';
 
 export interface TankAuditItemInput {
@@ -118,6 +128,18 @@ export function useProductionTransactions({
   showToast
 }: UseProductionTransactionsParams) {
   const [alarmWipBatch, setAlarmWipBatch] = useState<WipProductionBatch | null>(null);
+
+  const projectLedger = useCallback(
+    () =>
+      buildLedgerFromTransactions({
+        materials: stateRef.current.master.materials,
+        receipts: stateRef.current.transactions.receipts || [],
+        usages: stateRef.current.transactions.usages || [],
+        rejectLogs: stateRef.current.transactions.rejectLogs || [],
+        stockAdjustments: stateRef.current.transactions.stockAdjustments || []
+      }),
+    [stateRef]
+  );
 
   // 1. Reset All Data
   const handleResetAll = () => {
@@ -297,6 +319,18 @@ export function useProductionTransactions({
 
     const nowIso = new Date().toISOString();
     const actorEmail = getActiveActorEmail();
+    const transferMovement = buildTransferMovement(
+      materialId,
+      from,
+      to,
+      qty,
+      transferId,
+      actorEmail,
+      nowIso,
+      projectLedger()
+    );
+    newUsage.ledger = { movement: transferMovement };
+    // Receipt tetap ditulis sebagai cermin derivasi lama, tanpa ledger, agar tidak double-count.
     dispatchAppendTx(toTransactionDocFromUsage(newUsage, actorEmail, state.master.skus, nowIso));
     dispatchAppendTx(toTransactionDocFromReceipt(newReceipt, actorEmail, nowIso));
     markExplicitOperationsWrite();
@@ -2897,8 +2931,12 @@ export function useProductionTransactions({
       date: usageData.date || nowIso.slice(0, 10)
     };
 
+    const actorEmail = getActiveActorEmail();
+    newUsage.ledger = {
+      movement: buildUsageMovement(newUsage, actorEmail, nowIso, projectLedger())
+    };
     dispatchAppendTx(
-      toTransactionDocFromUsage(newUsage, getActiveActorEmail(), currentState.master.skus, nowIso)
+      toTransactionDocFromUsage(newUsage, actorEmail, currentState.master.skus, nowIso)
     );
     markExplicitOperationsWrite();
 
@@ -2957,6 +2995,45 @@ export function useProductionTransactions({
         ? cleanUpdates.usageQty
         : existing.usageQty;
     const nextLocation = cleanUpdates.sourceLocation ?? existing.sourceLocation;
+    const actorEmail = getActiveActorEmail();
+    const nowIso = new Date().toISOString();
+    const nextUsage: MaterialUsage = {
+      ...existing,
+      ...cleanUpdates,
+      usageQty: nextQty,
+      sourceLocation: nextLocation
+    };
+    const correctionReason = reasonNote?.trim() || 'Koreksi pemakaian shift aktif';
+    const correctionMovements = buildUsageCorrectionMovements(
+      existing,
+      nextUsage,
+      actorEmail,
+      nowIso,
+      correctionReason,
+      projectLedger()
+    );
+
+    if (correctionMovements.length > 0) {
+      const material = currentState.master.materials.find(m => m.id === existing.materialId);
+      const correction: MaterialStockAdjustment = {
+        id: `adj_use_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+        adjustmentNumber: `ADJ-USG-${nowIso.slice(0, 10).replace(/-/g, '')}-${existing.id.slice(-4)}`,
+        date: nowIso.slice(0, 10),
+        timestamp: nowIso,
+        materialId: existing.materialId,
+        materialName: material?.name || existing.materialId,
+        materialCode: material?.code,
+        location: nextLocation,
+        previousInitialStockKg: existing.usageQty,
+        newInitialStockKg: nextQty,
+        deltaKg: nextQty - existing.usageQty,
+        reason: `[LEDGER] ${correctionReason}`,
+        adjustedBy: actorEmail,
+        notes: `Koreksi ${existing.usageNumber}`,
+        ledger: { movements: correctionMovements }
+      };
+      dispatchAppendTx(toTransactionDocFromAdjustment(correction, actorEmail));
+    }
 
     markExplicitOperationsWrite();
 
@@ -3033,6 +3110,36 @@ export function useProductionTransactions({
       showToast(perm.denialReason || 'Akses ditolak untuk menghapus transaksi ini', true);
       return;
     }
+
+    const actorEmail = getActiveActorEmail();
+    const nowIso = new Date().toISOString();
+    const deleteReason = reasonNote?.trim() || 'Penghapusan transaksi pemakaian shift aktif';
+    const deleteMovement = buildUsageDeletionMovement(
+      existing,
+      actorEmail,
+      nowIso,
+      deleteReason,
+      projectLedger()
+    );
+    const material = currentState.master.materials.find(m => m.id === existing.materialId);
+    const correction: MaterialStockAdjustment = {
+      id: `adj_del_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+      adjustmentNumber: `ADJ-USG-DEL-${nowIso.slice(0, 10).replace(/-/g, '')}-${existing.id.slice(-4)}`,
+      date: nowIso.slice(0, 10),
+      timestamp: nowIso,
+      materialId: existing.materialId,
+      materialName: material?.name || existing.materialId,
+      materialCode: material?.code,
+      location: existing.sourceLocation,
+      previousInitialStockKg: existing.usageQty,
+      newInitialStockKg: 0,
+      deltaKg: -existing.usageQty,
+      reason: `[LEDGER] ${deleteReason}`,
+      adjustedBy: actorEmail,
+      notes: `Pembatalan ${existing.usageNumber}`,
+      ledger: { movements: [deleteMovement] }
+    };
+    dispatchAppendTx(toTransactionDocFromAdjustment(correction, actorEmail));
 
     markExplicitOperationsWrite();
 
@@ -3732,26 +3839,31 @@ export function useProductionTransactions({
   const handleRecordMaterialReject = useCallback(
     (log: MaterialRejectLog) => {
       const actorEmail = getActiveActorEmail();
-      dispatchAppendTx(toTransactionDocFromRejectLog(log, actorEmail));
+      const enrichedLog: MaterialRejectLog = { ...log };
+      const movement = buildRejectMovement(enrichedLog, actorEmail, projectLedger());
+      if (movement) enrichedLog.ledger = { movement };
+      dispatchAppendTx(toTransactionDocFromRejectLog(enrichedLog, actorEmail));
       setState(prev => ({
         ...prev,
         transactions: {
           ...prev.transactions,
-          rejectLogs: [log, ...(prev.transactions.rejectLogs || [])]
+          rejectLogs: [enrichedLog, ...(prev.transactions.rejectLogs || [])]
         }
       }));
       setTimeout(() => {
         syncShiftOeeSnapshot?.({
-          dateStr: log.date || log.timestamp.slice(0, 10),
-          shift: log.shift,
-          lineId: log.lineId
+          dateStr: enrichedLog.date || enrichedLog.timestamp.slice(0, 10),
+          shift: enrichedLog.shift,
+          lineId: enrichedLog.lineId
         });
       }, 80);
       showToast(
-        `Reject ${log.materialName} (${log.rejectQtyKg.toFixed(2)} kg / -${log.equivalentCartonsLoss.toFixed(2)} ktn eq) dicatat & stok ${log.sourceLocation} otomatis terpotong.`
+        movement
+          ? `Reject mandiri ${enrichedLog.materialName} (${enrichedLog.rejectQtyKg.toFixed(2)} kg) dicatat & stok ${enrichedLog.sourceLocation} dipotong sekali.`
+          : `Reject ${enrichedLog.materialName} (${enrichedLog.rejectQtyKg.toFixed(2)} kg) dicatat. Qty sudah termasuk usageQty, stok tidak dipotong dua kali.`
       );
     },
-    [dispatchAppendTx, getActiveActorEmail, syncShiftOeeSnapshot, showToast, setState]
+    [dispatchAppendTx, getActiveActorEmail, projectLedger, syncShiftOeeSnapshot, showToast, setState]
   );
 
   return {

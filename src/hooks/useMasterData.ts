@@ -24,6 +24,7 @@ import type { MultiLevelBomSkuDraft } from '../utils/bomCsvHelper';
 import { getMaterialCompositeKey } from '../utils/materialParser';
 import { migrateLegacySkuBomToRoutingNodes, normalizeBomRoutingNodes } from '../utils/recipeParser';
 import { canModifyMasterBom, isSuperAdminUser } from '../utils/roleAccess';
+import { buildAdjustmentMovements } from '../utils/transactionLedger';
 import {
   RecordAuditLogParams,
   toTransactionDocFromAdjustment,
@@ -265,6 +266,9 @@ export function useMasterData({
       reason: adjustments.reason || 'Penyesuaian Saldo Awal Material oleh Administrator',
       adjustedBy: currentState.currentSession?.name || 'Administrator',
       notes: adjustments.notes
+    };
+    adjRecord.ledger = {
+      movements: buildAdjustmentMovements(adjRecord, getActiveActorEmail())
     };
 
     dispatchAppendTx(toTransactionDocFromAdjustment(adjRecord, getActiveActorEmail()));

@@ -523,6 +523,7 @@ export interface MaterialStockAdjustment {
   reason: string;
   adjustedBy: string;
   notes?: string;
+  ledger?: { movements: StockMovement[] }; // Movement ADJUST / koreksi yang ikut payload transaksi
 }
 
 export type ShiftNumber = 1 | 2 | 3;
@@ -543,6 +544,7 @@ export interface MaterialUsage {
   notes?: string;
   batchOrderId?: string; // Reference to WipProductionBatch if generated from batch order
   palletAllocations?: PalletAllocation[]; // Alokasi FIFO pallet terkunci yang digunakan
+  ledger?: { movement: StockMovement }; // Movement ISSUE yang ikut payload transaksi
 }
 
 export type WipBatchStatus = 'SEDANG_PRODUKSI' | 'DIJEDA' | 'SELESAI' | 'DIBATALKAN';
@@ -701,6 +703,10 @@ export interface MaterialRejectLog {
   rejectCategory: RejectCategory;
   operatorName: string;
   notes?: string;
+  /** Default true: qty reject sudah termasuk usageQty, jadi tidak boleh dipotong lagi. */
+  includedInUsageQty?: boolean;
+  /** Hanya diisi untuk reject mandiri yang memang belum masuk usageQty. */
+  ledger?: { movement: StockMovement };
 }
 
 export interface TankState {
