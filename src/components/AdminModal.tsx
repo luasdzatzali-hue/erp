@@ -11,9 +11,6 @@ import {
   UserPlus,
   Trash2,
   Mail,
-  CheckCircle2,
-  LogOut,
-  Sparkles,
   Loader2
 } from 'lucide-react';
 import { AdminGoogleUser, EffectiveRoleResolution } from '../types';

@@ -2,17 +2,11 @@ import React, { useState } from 'react';
 import {
   X,
   RotateCw,
-  CheckCircle2,
-  AlertTriangle,
   Clock,
-  Package,
-  Wrench,
-  ShieldCheck,
   User
 } from 'lucide-react';
-import { SKU, ChangeoverType, ShiftNumber } from '../types';
+import { SKU, ChangeoverType } from '../types';
 import { isSkuActiveForFloor } from '../utils/roleAccess';
-import { getCurrentShift } from '../utils/shifts';
 
 interface SkuChangeoverModalProps {
   isOpen: boolean;
@@ -73,7 +67,6 @@ export const SkuChangeoverModal: React.FC<SkuChangeoverModalProps> = ({
   onConfirmChangeover,
   showToast
 }) => {
-  const currentShift = getCurrentShift();
   const activeSkus = availableSkus.filter(isSkuActiveForFloor);
   const [selectedSkuId, setSelectedSkuId] = useState<string>(
     activeSkus.find(s => s.id !== currentSkuId)?.id || activeSkus[0]?.id || ''

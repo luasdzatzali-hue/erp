@@ -386,7 +386,7 @@ describe('Unified OEE Engine (src/utils/oeeEngine.ts)', () => {
         skuName: 'Wafer Choco 250g',
         shift: 1,
         plannedCartons: 4800,
-        startedAt: '2026-11-27T07:05:00.000Z',
+        startedAt: '2026-11-27T07:05:00.000',
         isRunning: true,
         cartonsProducedTotal: 3000,
         targetPerHour: 600
@@ -400,7 +400,7 @@ describe('Unified OEE Engine (src/utils/oeeEngine.ts)', () => {
         machineId: 'mc-mixer-1',
         machineCode: 'MX-01',
         machineName: 'Mixer Cream A',
-        timestamp: '2026-11-27T08:00:00.000Z',
+        timestamp: '2026-11-27T08:00:00.000',
         toWipId: 'wip-cream',
         toWipName: 'Adonan Cream Coklat',
         changeoverType: 'MAJOR_ALLERGEN',
@@ -414,8 +414,8 @@ describe('Unified OEE Engine (src/utils/oeeEngine.ts)', () => {
           qcSwabClearanceDone: true
         },
         status: 'COMPLETED',
-        startedAt: '2026-11-27T07:20:00.000Z',
-        completedAt: '2026-11-27T08:00:00.000Z'
+        startedAt: '2026-11-27T07:20:00.000',
+        completedAt: '2026-11-27T08:00:00.000'
       }
     ];
 
@@ -437,8 +437,8 @@ describe('Unified OEE Engine (src/utils/oeeEngine.ts)', () => {
         pauseLogs: [
           {
             id: 'wp-1',
-            pausedAt: '2026-11-27T09:10:00.000Z',
-            resumedAt: '2026-11-27T09:30:00.000Z',
+            pausedAt: '2026-11-27T09:10:00.000',
+            resumedAt: '2026-11-27T09:30:00.000',
             category: 'Kerusakan Mesin',
             reason: 'Valve transfer tersumbat',
             pausedBy: 'Budi',
@@ -461,7 +461,7 @@ describe('Unified OEE Engine (src/utils/oeeEngine.ts)', () => {
         pulseCount: 3000,
         cycleTimeSec: 6,
         idleMinutes: 10,
-        recordedAt: '2026-11-27T10:00:00.000Z'
+        recordedAt: '2026-11-27T10:00:00.000'
       }
     ];
 
@@ -663,10 +663,9 @@ describe('Unified OEE Engine (src/utils/oeeEngine.ts)', () => {
     state.transactions.tankLogs = [
       {
         id: 'tl-scrap-1',
-        timestamp: '2026-11-27T11:15:00.000Z',
-        tankId: 'ht-1',
-        tankCode: 'HT-01',
-        tankName: 'Holding Tank Cream 1',
+        timestamp: '2026-11-27T11:15:00.000', date: dateStr, shift: 1,
+        tankId: 'ht-1', tankCode: 'HT-01', tankName: 'Holding Tank Cream 1',
+        lineId: 'line-1', lineName: 'Line 1',
         type: 'CALIBRATION',
         amountKg: -25,
         previousLevelKg: 250,

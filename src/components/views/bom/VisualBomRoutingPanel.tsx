@@ -144,10 +144,6 @@ export const VisualBomRoutingPanel: React.FC<VisualBomRoutingPanelProps> = ({
     () => new Map(state.master.materials.map(m => [m.id, m])),
     [state.master.materials]
   );
-  const wipById = useMemo(
-    () => new Map(state.master.wips.map(w => [w.id, w])),
-    [state.master.wips]
-  );
   const stockBalances = useMemo(() => calculateStockBalances(state), [state]);
 
   // Simulation Modal State

@@ -8,7 +8,6 @@ import {
   Cpu,
   Cylinder,
   Database,
-  Edit3,
   FileSpreadsheet,
   GitBranch,
   Layers,

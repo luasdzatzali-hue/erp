@@ -341,6 +341,41 @@ export const DIRTY_DOZEN_PAYLOADS = [
       targetId: 'use_old_1'
     },
     expected: 'PERMISSION_DENIED'
+  },
+  {
+    id: 27,
+    name: 'Admin Mutating APPROVED Shift Report',
+    auth: { uid: 'admin_uid', email: 'luasdzatzali@gmail.com', email_verified: true },
+    operation: 'update',
+    path: '/workspaces/main/shift_reports/report_approved_1',
+    data: { status: 'APPROVED', payload: { totalKg: 9999 } },
+    expected: 'PERMISSION_DENIED'
+  },
+  {
+    id: 28,
+    name: 'Operator Deleting APPROVED Shift Report',
+    auth: { uid: 'op_uid', email: 'op@factory.com', email_verified: true },
+    operation: 'delete',
+    path: '/workspaces/main/shift_reports/report_approved_1',
+    expected: 'PERMISSION_DENIED'
+  },
+  {
+    id: 29,
+    name: 'Operator Approving Open Stock Opname',
+    auth: { uid: 'op_uid', email: 'op@factory.com', email_verified: true },
+    operation: 'update',
+    path: '/workspaces/main/stock_opnames/opname_open_1',
+    data: { status: 'APPROVED', approvedAt: 'SERVER_TIME', approvedByUid: 'op_uid' },
+    expected: 'PERMISSION_DENIED'
+  },
+  {
+    id: 30,
+    name: 'Admin Mutating APPROVED Stock Opname Payload',
+    auth: { uid: 'admin_uid', email: 'luasdzatzali@gmail.com', email_verified: true },
+    operation: 'update',
+    path: '/workspaces/main/stock_opnames/opname_approved_1',
+    data: { status: 'APPROVED', payload: { netVarianceKg: -999 } },
+    expected: 'PERMISSION_DENIED'
   }
 ];
 

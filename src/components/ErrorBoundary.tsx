@@ -1,4 +1,4 @@
-import React, { Component, ErrorInfo, ReactNode } from 'react';
+import { Component, ErrorInfo, ReactNode } from 'react';
 import { ShieldAlert, RotateCcw } from 'lucide-react';
 
 interface ErrorBoundaryProps {

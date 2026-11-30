@@ -4,17 +4,11 @@ import {
   FileDown,
   Calendar,
   Clock,
-  Layers,
-  Package,
-  Wrench,
-  CheckCircle2,
-  Boxes,
   ShieldCheck,
-  User,
-  Printer
+  User
 } from 'lucide-react';
 import { AppState, ShiftNumber } from '../types';
-import { getCurrentShift, SHIFTS_CONFIG, formatIndonesianDate } from '../utils/shifts';
+import { getCurrentShift } from '../utils/shifts';
 import { generateShiftProductionReportPdf } from '../utils/pdfReport';
 
 interface ShiftReportPdfModalProps {

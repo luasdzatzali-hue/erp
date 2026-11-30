@@ -9,6 +9,8 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
+    "check:lines": "node scripts/check-file-size.mjs",
+    "check:lines:all": "node scripts/check-file-size.mjs --all",
     "test": "vitest run",
     "test:watch": "vitest"
   },
