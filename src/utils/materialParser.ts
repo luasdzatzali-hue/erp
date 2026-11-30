@@ -143,15 +143,22 @@ export function parseMaterialFile(content: string): ParseResult {
         const minAlertRaw = parseBomNumber(item.minStockAlert ?? item.minAlert ?? item.min_alert);
         const minStockAlert = !isNaN(minAlertRaw) && minAlertRaw >= 0 ? minAlertRaw : 50;
 
+        const packaging = item.packaging || item.kemasan ? String(item.packaging || item.kemasan).trim() : `${weight.toFixed(4)} kg`;
+        const matchPkg = packaging.match(/^([a-zA-Z]+)\s+([\d.,]+)\s*kg$/i);
+        const packSize = typeof item.packSize === 'number' ? item.packSize : (matchPkg ? parseBomNumber(matchPkg[2]) : weight);
+        const packUnit = item.packUnit || (matchPkg ? matchPkg[1] : 'Zak');
+
         valid.push({
           id: item.id || `mat_imp_${Date.now()}_${idx}_${Math.random().toString(36).substring(2, 7)}`,
           name: rawName.trim(),
           code: item.code || item.kode ? String(item.code || item.kode).trim() : `MAT-${String(idx + 1).padStart(3, '0')}`,
           type,
           source,
-          packaging: item.packaging || item.kemasan ? String(item.packaging || item.kemasan).trim() : `${weight.toFixed(4)} kg`,
+          packaging,
           weightKg: weight,
-          minStockAlert
+          minStockAlert,
+          packSize,
+          packUnit
         });
       });
 
@@ -288,15 +295,22 @@ export function parseMaterialFile(content: string): ParseResult {
     const parsedAlert = rawAlertCell.trim() ? parseBomNumber(rawAlertCell) : 50;
     const minAlert = !isNaN(parsedAlert) && parsedAlert >= 0 ? parsedAlert : 50;
 
+    const pkgStr = packaging || `${weight.toFixed(4)} kg`;
+    const matchPkg = pkgStr.match(/^([a-zA-Z]+)\s+([\d.,]+)\s*kg$/i);
+    const packSize = matchPkg ? parseBomNumber(matchPkg[2]) : weight;
+    const packUnit = matchPkg ? matchPkg[1] : 'Zak';
+
     valid.push({
       id: `mat_imp_${Date.now()}_${idx}_${Math.random().toString(36).substring(2, 7)}`,
       name,
       code: code || `MAT-${String(idx + 1).padStart(3, '0')}`,
       type,
       source,
-      packaging: packaging || `${weight.toFixed(4)} kg`,
+      packaging: pkgStr,
       weightKg: weight,
-      minStockAlert: minAlert
+      minStockAlert: minAlert,
+      packSize,
+      packUnit
     });
   });
 

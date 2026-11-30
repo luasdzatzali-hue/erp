@@ -17,12 +17,14 @@ import {
   QrCode,
   RefreshCw,
   ShieldAlert,
+  Truck,
   WifiOff,
   Wrench
 } from 'lucide-react';
 import { useErp } from '../../../context/ErpContext';
 import { WipTank } from '../../../types';
 import { isSkuActiveForFloor } from '../../../utils/roleAccess';
+import { PenerimaanView } from '../PenerimaanView';
 import { MinimalTankNode } from '../../scada/MinimalTankNode';
 import { TankControlDrawer } from '../../scada/TankControlDrawer';
 import { MaterialRejectDrawer } from '../../MaterialRejectDrawer';
@@ -761,6 +763,27 @@ export const OperatorHubView: React.FC = () => {
   }
 
   // ============================================================================
+  // SPOKE 8: TERIMA MATERIAL (EXPRESS INBOUND)
+  // ============================================================================
+  if (activeOperatorSpoke === 'express-inbound') {
+    return (
+      <OperatorSpokeWrapper
+        title="Terima Material (Inbound)"
+        subtitle="Penerimaan kilat material kedatangan dan slip permintaan per line produksi"
+        badgeText={selectedLine ? `${selectedLine.code}` : 'Semua Area'}
+        onBack={() => setActiveOperatorSpoke(null)}
+      >
+        <PenerimaanView
+          state={state}
+          onReceiveMaterial={erp.handleReceiveMaterial}
+          onOpenStockAdjustment={erp.openStockAdjustmentModal}
+          showToast={showToast}
+        />
+      </OperatorSpokeWrapper>
+    );
+  }
+
+  // ============================================================================
   // SPOKE 7: HANDOVER SHIFT & AUDIT FISIK TANGKI WIP
   // ============================================================================
   if (activeOperatorSpoke === 'handover-tank-audit') {
@@ -1115,6 +1138,32 @@ export const OperatorHubView: React.FC = () => {
                 <div className="text-xs text-ink-secondary mt-1 line-clamp-2">
                   Lihat log pemakaian Shift {wf.currentLiveShift.shift} (
                   {wf.currentShiftStats.totalKg.toFixed(1)} kg)
+                </div>
+              </div>
+            </button>
+
+            {/* 8. Terima Material (Inbound Express) */}
+            <button
+              type="button"
+              onClick={() => setActiveOperatorSpoke('express-inbound')}
+              className="min-h-[132px] p-4 sm:p-5 rounded-2xl bg-surface hover:bg-elevated border border-border-subtle hover:border-emerald-500 text-left flex flex-col justify-between gap-3 shadow-sm transition active:scale-[0.98] group"
+            >
+              <div className="flex items-center justify-between w-full">
+                <div className="w-12 h-12 rounded-xl bg-emerald-500/15 border border-emerald-500/35 flex items-center justify-center text-ink-emerald group-hover:bg-emerald-600 group-hover:text-white transition shrink-0">
+                  <Truck className="w-6 h-6" />
+                </div>
+                <span className="font-mono text-[11px] font-bold text-ink-emerald tabular-nums">
+                  {state.transactions.requests.filter(r => r.status === 'Pending' || r.status === 'Sent').length > 0
+                    ? `${state.transactions.requests.filter(r => r.status === 'Pending' || r.status === 'Sent').length} Pending`
+                    : '08'}
+                </span>
+              </div>
+              <div>
+                <div className="text-sm sm:text-base font-extrabold text-ink-primary leading-snug">
+                  Terima Material (Inbound)
+                </div>
+                <div className="text-xs text-ink-secondary mt-1 line-clamp-2">
+                  Penerimaan kilat kemasan &amp; 1-tap terima slip permintaan
                 </div>
               </div>
             </button>

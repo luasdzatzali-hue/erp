@@ -16,9 +16,21 @@ export interface Material {
   packaging: string;
   weightKg: number;
   minStockAlert?: number;
+  packSize?: number; // e.g. 25
+  packUnit?: string; // e.g. 'Zak', 'Drum', 'Kg'
   initialStockCk?: number; // Saldo awal material di Gudang CK (kg)
   initialStockWineroto?: number; // Saldo awal material di Gudang WINEROTO (kg)
   initialStockTank?: number; // Saldo awal material di Storage Tank (kg)
+}
+
+export interface LineStockBalance {
+  lineId: string;
+  materialCode: string;
+  materialId?: string;
+  onHandQty: number;
+  unit: string;
+  lastUpdated: string;
+  activeLots?: { lotNumber: string; qty: number; expiryDate?: string }[];
 }
 
 export type WipTankType = 'HOLDING_TANK' | 'STORAGE_TANK';
@@ -422,6 +434,7 @@ export interface MaterialReceipt {
   shift?: ShiftNumber; // SOP Rule: Pengiriman material dilakukan di shift 1 dan 2
   requestId?: string;
   materialId: string;
+  targetLineId?: string;
   requestedQty: number;
   receivedQty: number;
   location: StorageLocation;
@@ -434,6 +447,7 @@ export interface MaterialReceipt {
   isZakCorrectionActive?: boolean; // Apakah koreksi timbangan zak diaktifkan
   standardBagWeightKg?: number; // Berat kemasan standar pabrikan (misal 25 kg)
   totalBagCount?: number; // Total zak diterima (misal 100 zak)
+  packageCount?: number;
   standardTotalKg?: number; // Total berat standar pabrikan (misal 2500 kg)
   weightVarianceKg?: number; // Selisih timbang aktual vs standar (misal -5 kg)
   zakBreakdown?: ZakReceiptBreakdown[]; // Rincian kelompok timbangan zak
@@ -821,6 +835,7 @@ export interface AppState {
     notes?: string;
   } | null;
   tank: TankState;
+  lineStockBalances?: LineStockBalance[];
   securityLogs?: SecurityAuditLog[];
   auditLogs?: AuditLogEntry[];
 }

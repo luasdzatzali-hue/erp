@@ -6,10 +6,12 @@ import {
   SkuWip,
   WipMaterial,
   WipRecipe,
+  WipRecipeItem,
   ProductionMachine,
   WipTank,
   CartonProductionLog,
   TankTransferLog,
+  ProductionStopLog,
   UserRole,
   RegisteredOperator,
   RegisteredManagement,
@@ -17,7 +19,11 @@ import {
   StorageLocation,
   PalletAllocation,
   PalletInventoryLot,
-  ProductionLine
+  ZakReceiptBreakdown,
+  MaterialStockAdjustment,
+  ProductionLine,
+  LineStockBalance,
+  AuditLogEntry
 } from '../types';
 import { resolveEffectiveRole } from './roleAccess';
 import { migrateLegacyMasterToBomRoutings } from './recipeParser';
@@ -396,16 +402,16 @@ export const DEFAULT_STATE: AppState = {
 };
 
 export const SAMPLE_MATERIALS: Material[] = [
-  { id: 'mat_1', name: 'Tepung Terigu Premix', code: 'MAT-TP-01', type: 'bubuk', source: 'GDRM', packaging: 'Zak 25.0000 kg', weightKg: 25.0000, minStockAlert: 100, initialStockCk: 2500, initialStockWineroto: 500, initialStockTank: 0 },
-  { id: 'mat_2', name: 'Gula Pasir Rafinasi (50 kg)', code: 'MAT-GL-01', type: 'padat', source: 'GDRM', packaging: 'Zak 50.0000 kg', weightKg: 50.0000, minStockAlert: 200, initialStockCk: 1500, initialStockWineroto: 1000, initialStockTank: 0 },
-  { id: 'mat_2_15k', name: 'Gula Pasir Rafinasi (15 kg)', code: 'MAT-GL-01', type: 'padat', source: 'GDRM', packaging: 'Zak 15.0000 kg', weightKg: 15.0000, minStockAlert: 100, initialStockCk: 300, initialStockWineroto: 150, initialStockTank: 0 },
-  { id: 'mat_2_form', name: 'Gula Pasir Formulasi Khusus', code: 'MAT-GL-01', type: 'padat', source: 'Formulasi', packaging: 'Zak 25.0000 kg', weightKg: 25.0000, minStockAlert: 50, initialStockCk: 50, initialStockWineroto: 250, initialStockTank: 0 },
-  { id: 'mat_3', name: 'Minyak Nabati RBDPO', code: 'MAT-MY-01', type: 'liquid', source: 'GDRM', packaging: 'Drum 180.0000 kg', weightKg: 180.0000, minStockAlert: 300, initialStockCk: 0, initialStockWineroto: 0, initialStockTank: 3500 },
-  { id: 'mat_4', name: 'Flavor Choco Paste', code: 'MAT-FL-02', type: 'liquid', source: 'Formulasi', packaging: 'Jerigen 10.0000 kg', weightKg: 10.0000, minStockAlert: 30, initialStockCk: 40, initialStockWineroto: 120, initialStockTank: 0 },
-  { id: 'mat_5', name: 'Premix Vitamin Custom', code: 'MAT-PX-03', type: 'bubuk', source: 'Formulasi', packaging: 'Batching 4.2500 kg', weightKg: 4.2500, minStockAlert: 15, initialStockCk: 15, initialStockWineroto: 85, initialStockTank: 0 },
-  { id: 'mat_6', name: 'Lecithin Emulsifier', code: 'MAT-LC-01', type: 'liquid', source: 'Formulasi', packaging: 'Batching 1.8500 kg', weightKg: 1.8500, minStockAlert: 10, initialStockCk: 10, initialStockWineroto: 50, initialStockTank: 0 },
-  { id: 'mat_7', name: 'Garam Halus Industri', code: 'MAT-GR-01', type: 'padat', source: 'GDRM', packaging: 'Zak 25.0000 kg', weightKg: 25.0000, minStockAlert: 50, initialStockCk: 500, initialStockWineroto: 250, initialStockTank: 0 },
-  { id: 'mat_8', name: 'Skim Milk Powder', code: 'MAT-SM-01', type: 'bubuk', source: 'GDRM', packaging: 'Zak 25.0000 kg', weightKg: 25.0000, minStockAlert: 75, initialStockCk: 750, initialStockWineroto: 250, initialStockTank: 0 },
+  { id: 'mat_1', name: 'Tepung Terigu Premix', code: 'MAT-TP-01', type: 'bubuk', source: 'GDRM', packaging: 'Zak 25.0000 kg', weightKg: 25.0000, minStockAlert: 100, packSize: 25, packUnit: 'Zak', initialStockCk: 2500, initialStockWineroto: 500, initialStockTank: 0 },
+  { id: 'mat_2', name: 'Gula Pasir Rafinasi (50 kg)', code: 'MAT-GL-01', type: 'padat', source: 'GDRM', packaging: 'Zak 50.0000 kg', weightKg: 50.0000, minStockAlert: 200, packSize: 50, packUnit: 'Zak', initialStockCk: 1500, initialStockWineroto: 1000, initialStockTank: 0 },
+  { id: 'mat_2_15k', name: 'Gula Pasir Rafinasi (15 kg)', code: 'MAT-GL-01', type: 'padat', source: 'GDRM', packaging: 'Zak 15.0000 kg', weightKg: 15.0000, minStockAlert: 100, packSize: 15, packUnit: 'Zak', initialStockCk: 300, initialStockWineroto: 150, initialStockTank: 0 },
+  { id: 'mat_2_form', name: 'Gula Pasir Formulasi Khusus', code: 'MAT-GL-01', type: 'padat', source: 'Formulasi', packaging: 'Zak 25.0000 kg', weightKg: 25.0000, minStockAlert: 50, packSize: 25, packUnit: 'Zak', initialStockCk: 50, initialStockWineroto: 250, initialStockTank: 0 },
+  { id: 'mat_3', name: 'Minyak Nabati RBDPO', code: 'MAT-MY-01', type: 'liquid', source: 'GDRM', packaging: 'Drum 180.0000 kg', weightKg: 180.0000, minStockAlert: 300, packSize: 180, packUnit: 'Drum', initialStockCk: 0, initialStockWineroto: 0, initialStockTank: 3500 },
+  { id: 'mat_4', name: 'Flavor Choco Paste', code: 'MAT-FL-02', type: 'liquid', source: 'Formulasi', packaging: 'Jerigen 10.0000 kg', weightKg: 10.0000, minStockAlert: 30, packSize: 10, packUnit: 'Jerigen', initialStockCk: 40, initialStockWineroto: 120, initialStockTank: 0 },
+  { id: 'mat_5', name: 'Premix Vitamin Custom', code: 'MAT-PX-03', type: 'bubuk', source: 'Formulasi', packaging: 'Batching 4.2500 kg', weightKg: 4.2500, minStockAlert: 15, packSize: 4.25, packUnit: 'Batching', initialStockCk: 15, initialStockWineroto: 85, initialStockTank: 0 },
+  { id: 'mat_6', name: 'Lecithin Emulsifier', code: 'MAT-LC-01', type: 'liquid', source: 'Formulasi', packaging: 'Batching 1.8500 kg', weightKg: 1.8500, minStockAlert: 10, packSize: 1.85, packUnit: 'Batching', initialStockCk: 10, initialStockWineroto: 50, initialStockTank: 0 },
+  { id: 'mat_7', name: 'Garam Halus Industri', code: 'MAT-GR-01', type: 'padat', source: 'GDRM', packaging: 'Zak 25.0000 kg', weightKg: 25.0000, minStockAlert: 50, packSize: 25, packUnit: 'Zak', initialStockCk: 500, initialStockWineroto: 250, initialStockTank: 0 },
+  { id: 'mat_8', name: 'Skim Milk Powder', code: 'MAT-SM-01', type: 'bubuk', source: 'GDRM', packaging: 'Zak 25.0000 kg', weightKg: 25.0000, minStockAlert: 75, packSize: 25, packUnit: 'Zak', initialStockCk: 750, initialStockWineroto: 250, initialStockTank: 0 },
 ];
 
 export const SAMPLE_WIPS: WIP[] = [
@@ -925,6 +931,114 @@ export function getSampleState(): AppState {
   };
 }
 
+export function computeInitialLineStockBalances(materials: Material[]): LineStockBalance[] {
+  const balances: LineStockBalance[] = [];
+  materials.forEach(m => {
+    const code = m.code || m.id;
+    const unit = m.weightKg > 0 ? 'kg' : 'pcs';
+    const ck = Number(m.initialStockCk ?? 0);
+    const wineroto = Number(m.initialStockWineroto ?? 0);
+    const tank = Number(m.initialStockTank ?? 0);
+
+    if (ck > 0) {
+      balances.push({
+        lineId: 'CENTRAL_KITCHEN',
+        materialCode: code,
+        materialId: m.id,
+        onHandQty: ck,
+        unit,
+        lastUpdated: new Date().toISOString()
+      });
+    }
+    if (wineroto > 0) {
+      balances.push({
+        lineId: 'line_a',
+        materialCode: code,
+        materialId: m.id,
+        onHandQty: wineroto,
+        unit,
+        lastUpdated: new Date().toISOString()
+      });
+    }
+    if (tank > 0) {
+      balances.push({
+        lineId: 'CENTRAL_KITCHEN',
+        materialCode: code,
+        materialId: m.id,
+        onHandQty: tank,
+        unit,
+        lastUpdated: new Date().toISOString()
+      });
+    }
+  });
+  return balances;
+}
+
+export function transferStockBetweenLines(
+  state: AppState,
+  materialCode: string,
+  fromLineId: string,
+  toLineId: string,
+  qty: number,
+  operatorName?: string,
+  notes?: string
+): { success: boolean; error?: string; updatedState: AppState } {
+  if (qty <= 0) {
+    return { success: false, error: 'Jumlah transfer harus lebih besar dari 0', updatedState: state };
+  }
+  const balances = state.lineStockBalances ? [...state.lineStockBalances] : computeInitialLineStockBalances(state.master.materials);
+  const fromBal = balances.find(b => b.lineId === fromLineId && b.materialCode === materialCode);
+
+  if (!fromBal || fromBal.onHandQty < qty) {
+    return { success: false, error: `Stok on-hand tidak mencukupi di line ${fromLineId} (tersedia: ${fromBal?.onHandQty || 0})`, updatedState: state };
+  }
+
+  fromBal.onHandQty = Math.max(0, fromBal.onHandQty - qty);
+  fromBal.lastUpdated = new Date().toISOString();
+
+  let toBal = balances.find(b => b.lineId === toLineId && b.materialCode === materialCode);
+  const mat = state.master.materials.find(m => m.code === materialCode || m.id === materialCode);
+  const unit = mat ? (mat.weightKg > 0 ? 'kg' : 'pcs') : 'kg';
+
+  if (toBal) {
+    toBal.onHandQty += qty;
+    toBal.lastUpdated = new Date().toISOString();
+  } else {
+    balances.push({
+      lineId: toLineId,
+      materialCode,
+      materialId: mat?.id,
+      onHandQty: qty,
+      unit,
+      lastUpdated: new Date().toISOString()
+    });
+  }
+
+  const auditLog: AuditLogEntry = {
+    id: `audit_tr_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    workspaceId: state.cloudWorkspaceId || 'main',
+    timestamp: new Date().toISOString(),
+    userId: operatorName || 'system',
+    userName: operatorName || 'System Operator',
+    role: state.currentUserRole || 'OPERATOR',
+    module: 'STOCK_ADJUSTMENT',
+    action: 'UPDATE',
+    targetId: materialCode,
+    targetLabel: `Transfer ${qty} ${unit} material ${materialCode} dari ${fromLineId} ke ${toLineId}`,
+    previousValue: { fromLineId, toLineId, transferredQty: qty },
+    newValue: { fromStockRemaining: fromBal.onHandQty },
+    reasonNote: notes || 'Transfer antar line / area produksi'
+  };
+
+  const updatedState: AppState = {
+    ...state,
+    lineStockBalances: balances,
+    auditLogs: [auditLog, ...(state.auditLogs || [])].slice(0, 300)
+  };
+
+  return { success: true, updatedState };
+}
+
 export function getCleanBlankState(): AppState {
   return {
     theme: 'midnight',
@@ -977,6 +1091,7 @@ export function getCleanBlankState(): AppState {
       maxTempTarget: 55.0,
       isSimulationActive: false
     },
+    lineStockBalances: [],
     auditLogs: []
   };
 }
@@ -1200,6 +1315,9 @@ export function loadStoredState(): AppState {
             ...DEFAULT_STATE.tank,
             ...parsed.tank
           },
+          lineStockBalances: Array.isArray(parsed.lineStockBalances) && parsed.lineStockBalances.length > 0
+            ? parsed.lineStockBalances
+            : computeInitialLineStockBalances(parsed.master?.materials || SAMPLE_MATERIALS),
           auditLogs: Array.isArray(cleanParsed.auditLogs)
             ? cleanParsed.auditLogs.slice(0, 300)
             : []
@@ -1747,9 +1865,6 @@ export function getMaterialPalletInventory(
           initialKg: parseFloat(initialKg.toFixed(4)),
           remainingKg: parseFloat(remainingKg.toFixed(4)),
           location: r.location,
-          lineId: r.lineId,
-          lineName: r.lineName,
-          binCode: r.binCode,
           batchLotNumber: r.batchLotNumber
         });
       });
@@ -1785,9 +1900,6 @@ export function getMaterialPalletInventory(
         initialKg: parseFloat(r.receivedQty.toFixed(4)),
         remainingKg: parseFloat(remainingKg.toFixed(4)),
         location: r.location,
-        lineId: r.lineId,
-        lineName: r.lineName,
-        binCode: r.binCode,
         batchLotNumber: r.batchLotNumber
       });
     }

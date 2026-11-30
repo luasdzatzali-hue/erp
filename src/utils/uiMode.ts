@@ -9,6 +9,7 @@ export type OperatorSpokeId =
   | 'downtime-changeover'
   | 'handover-tank-audit'
   | 'shift-history'
+  | 'express-inbound'
   | null;
 
 export const DESKTOP_ADMIN_BREAKPOINT_PX = 1024;
