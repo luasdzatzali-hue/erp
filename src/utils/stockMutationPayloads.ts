@@ -39,9 +39,17 @@ export function createReceiptWithLedger(
   nowIso: string
 ): MaterialReceipt | null {
   if (hasReceiptForRequest(receipts, receiptData.requestId)) return null;
+  // Sprint 4: id deterministik per requestId. Rules menolak update pada
+  // dokumen RECEIPT, sehingga retry/double-submit tidak bisa menambah saldo.
+  const safeRequestId =
+    receiptData.requestId && /^[a-zA-Z0-9_-]{1,100}$/.test(receiptData.requestId)
+      ? receiptData.requestId
+      : null;
   const receipt: MaterialReceipt = {
     ...receiptData,
-    id: `rec_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`,
+    id: safeRequestId
+      ? `rec_req_${safeRequestId}`
+      : `rec_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`,
     receiptNumber: buildReceiptNumber(
       receipts.map(item => item.receiptNumber),
       nowIso

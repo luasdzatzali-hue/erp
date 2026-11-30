@@ -219,9 +219,11 @@ describe('transactionLedger — ADJUST', () => {
     expect(movements[0].qtyKgSigned).toBe(10);
     expect(movements[1].qtyKgSigned).toBe(-4);
 
+    // Produksi menyimpan initialStock* = nilai BARU setelah penyesuaian,
+    // jadi OPENING dibangun dari 110/16 lalu ADJUST tidak dihitung ulang.
     const ledger = buildLedgerFromTransactions(
       input({
-        materials: [material('mat_1', 100, 20, 0)],
+        materials: [material('mat_1', 110, 16, 0)],
         stockAdjustments: [{ ...adj, ledger: { movements } }]
       })
     );

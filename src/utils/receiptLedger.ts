@@ -57,7 +57,7 @@ export function buildReceiptLedger(
     qtyKgSigned: receipt.receivedQty,
     occurredAt,
     date: receipt.date,
-    shift: receipt.shift,
+    shift: receipt.shift ?? 1,
     lotId: `lot_${receipt.id}`,
     receiptId: receipt.id,
     receiptNumber: receipt.receiptNumber,
