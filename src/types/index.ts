@@ -496,6 +496,10 @@ export interface MaterialReceipt {
   standardTotalKg?: number; // Total berat standar pabrikan (misal 2500 kg)
   weightVarianceKg?: number; // Selisih timbang aktual vs standar (misal -5 kg)
   zakBreakdown?: ZakReceiptBreakdown[]; // Rincian kelompok timbangan zak
+  ledger?: {
+    movement: StockMovement;
+    lot: StockLot;
+  }; // Entri ledger yang ikut tersimpan atomik bersama receipt
 }
 
 export interface MaterialStockAdjustment {
