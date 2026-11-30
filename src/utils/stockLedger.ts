@@ -61,6 +61,31 @@ function fifoSorted(lots: StockLot[]): StockLot[] {
     );
 }
 
+/** `lineId` kosong pada referensi berarti lintas lini dalam area yang sama. */
+function lotMatchesRef(
+  lot: StockLot,
+  ref: StockLocationRef,
+  materialId: string
+): boolean {
+  return (
+    lot.materialId === materialId &&
+    lot.area === ref.area &&
+    lot.remainingQtyKg > 0 &&
+    (ref.lineId == null || (lot.lineId ?? '') === ref.lineId) &&
+    (!ref.lotId || lot.id === ref.lotId)
+  );
+}
+
+function lotRef(lot: StockLot): StockLocationRef {
+  return {
+    area: lot.area,
+    lineId: lot.lineId,
+    lineName: lot.lineName,
+    binCode: lot.binCode,
+    lotId: lot.id
+  };
+}
+
 function validateMovement(movement: StockMovement): void {
   const qty = movement.qtyKgSigned;
   if (!Number.isFinite(qty) || Math.abs(qty) <= TOLERANCE_KG) {
@@ -123,22 +148,17 @@ function consumeFifo(
   movement: StockMovement,
   ref: StockLocationRef,
   qtyKg: number
-): StockLot[] {
+): { lots: StockLot[]; ref: StockLocationRef } {
   const next = lots.slice();
   let remaining = qtyKg;
-  const candidates = fifoSorted(next).filter(
-    lot =>
-      lot.materialId === movement.materialId &&
-      lot.area === ref.area &&
-      (lot.lineId ?? '') === (ref.lineId ?? '') &&
-      lot.remainingQtyKg > 0 &&
-      (!ref.lotId || lot.id === ref.lotId)
-  );
+  let resolvedRef = ref;
+  const candidates = fifoSorted(next).filter(lot => lotMatchesRef(lot, ref, movement.materialId));
 
   for (const candidate of candidates) {
     if (remaining <= TOLERANCE_KG) break;
     const lot = next.find(item => item.id === candidate.id);
     if (!lot) continue;
+    if (!resolvedRef.lotId) resolvedRef = lotRef(lot);
     const take = Math.min(remaining, lot.remainingQtyKg);
     lot.remainingQtyKg = round(lot.remainingQtyKg - take);
     remaining = round(remaining - take);
@@ -147,7 +167,7 @@ function consumeFifo(
   if (remaining > TOLERANCE_KG) {
     throw new Error(`Stok tidak cukup untuk ${movement.materialId} di ${ref.area}`);
   }
-  return next;
+  return { lots: next, ref: resolvedRef };
 }
 
 function transferFifo(
@@ -156,25 +176,20 @@ function transferFifo(
   from: StockLocationRef,
   to: StockLocationRef,
   qtyKg: number
-): StockLot[] {
+): { lots: StockLot[]; from: StockLocationRef } {
   const next = lots.slice();
   const target = movement.to;
-  if (!target) return next;
+  if (!target) return { lots: next, from };
 
   let remaining = qtyKg;
-  const candidates = fifoSorted(next).filter(
-    lot =>
-      lot.materialId === movement.materialId &&
-      lot.area === from.area &&
-      (lot.lineId ?? '') === (from.lineId ?? '') &&
-      lot.remainingQtyKg > 0 &&
-      (!from.lotId || lot.id === from.lotId)
-  );
+  let resolvedFrom = from;
+  const candidates = fifoSorted(next).filter(lot => lotMatchesRef(lot, from, movement.materialId));
 
   for (const candidate of candidates) {
     if (remaining <= TOLERANCE_KG) break;
     const lot = next.find(item => item.id === candidate.id);
     if (!lot) continue;
+    if (!resolvedFrom.lotId) resolvedFrom = lotRef(lot);
     const available = lot.remainingQtyKg;
 
     if (available <= remaining + TOLERANCE_KG) {
@@ -199,7 +214,17 @@ function transferFifo(
   if (remaining > TOLERANCE_KG) {
     throw new Error(`Stok tidak cukup untuk transfer ${movement.materialId} dari ${from.area}`);
   }
-  return next;
+  return { lots: next, from: resolvedFrom };
+}
+
+/** Cari lot FIFO yang akan dipakai suatu movement tanpa mengubah state. */
+export function resolveStockRef(
+  state: StockLedgerState,
+  materialId: string,
+  ref: StockLocationRef
+): StockLocationRef {
+  const lot = fifoSorted(state.lots).find(item => lotMatchesRef(item, ref, materialId));
+  return lot ? lotRef(lot) : ref;
 }
 
 /** Terapkan satu movement. Duplikat idempotencyKey diabaikan (idempoten). */
@@ -217,6 +242,7 @@ export function applyMovement(
   const qty = Math.abs(movement.qtyKgSigned);
   const positive = movement.qtyKgSigned > 0;
   let lots = state.lots.slice();
+  let applied: StockMovement = { ...movement, qtyKgSigned: round(movement.qtyKgSigned) };
 
   if (
     movement.type === 'OPENING' ||
@@ -227,16 +253,18 @@ export function applyMovement(
     if (!target) return state;
     lots = [...lots, createLot(movement, qty, target, movement.type)];
   } else if (movement.type === 'TRANSFER' && movement.from && movement.to) {
-    lots = transferFifo(lots, movement, movement.from, movement.to, qty);
-  } else if (movement.type === 'ADJUST' && movement.from) {
-    lots = consumeFifo(lots, movement, movement.from, qty);
+    const result = transferFifo(lots, movement, movement.from, movement.to, qty);
+    lots = result.lots;
+    applied = { ...applied, from: result.from };
   } else if (movement.from) {
-    lots = consumeFifo(lots, movement, movement.from, qty);
+    const result = consumeFifo(lots, movement, movement.from, qty);
+    lots = result.lots;
+    applied = { ...applied, from: result.ref };
   }
 
   return {
     lots,
-    movements: [...state.movements, { ...movement, qtyKgSigned: round(movement.qtyKgSigned) }]
+    movements: [...state.movements, applied]
   };
 }
 
