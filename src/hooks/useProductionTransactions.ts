@@ -2799,6 +2799,25 @@ export function useProductionTransactions({
 
     const actorEmail = getActiveActorEmail();
     dispatchAppendTx(toTransactionDocFromReceipt(newReceipt, actorEmail, nowIso));
+    logAuditTrail?.({
+      module: 'INBOUND',
+      action: 'CREATE',
+      targetId: newReceipt.id,
+      targetLabel: `Penerimaan ${newReceipt.receiptNumber}`,
+      newValue: {
+        receiptNumber: newReceipt.receiptNumber,
+        requestId: receiptData.requestId,
+        materialId: receiptData.materialId,
+        receivedQty: receiptData.receivedQty,
+        location: receiptData.location,
+        lineId: receiptData.lineId,
+        lineName: receiptData.lineName,
+        binCode: receiptData.binCode,
+        batchLotNumber: receiptData.batchLotNumber,
+        shift: receiptData.shift
+      },
+      reasonNote: 'Pencatatan penerimaan material inbound'
+    });
     if (receiptData.location === 'STORAGE_TANK') {
       markExplicitOperationsWrite();
     }

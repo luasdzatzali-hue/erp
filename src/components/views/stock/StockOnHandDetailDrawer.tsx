@@ -8,7 +8,11 @@ import {
   Warehouse,
   X
 } from 'lucide-react';
-import { ON_HAND_AREA_LABELS, OnHandRow } from '../../../utils/onHand';
+import {
+  ON_HAND_AREA_LABELS,
+  ON_HAND_LINE_SOURCE_LABELS,
+  OnHandRow
+} from '../../../utils/onHand';
 
 interface StockOnHandDetailDrawerProps {
   row: OnHandRow | null;
@@ -39,6 +43,9 @@ export const StockOnHandDetailDrawer: React.FC<StockOnHandDetailDrawerProps> = (
             <h3 className="text-sm font-bold text-ink-primary">{row.materialName}</h3>
             <p className="text-[11px] text-ink-secondary">
               {row.materialType} · Total {row.totalKg.toFixed(2)} kg
+            </p>
+            <p className="text-[11px] text-ink-cyan font-semibold">
+              {row.lineName} · {ON_HAND_LINE_SOURCE_LABELS[row.lineSource]}
             </p>
           </div>
           <button
@@ -93,6 +100,7 @@ export const StockOnHandDetailDrawer: React.FC<StockOnHandDetailDrawerProps> = (
                     <tr>
                       <th className="px-3 py-2">No. Penerimaan</th>
                       <th className="px-3 py-2">Lot / Pallet</th>
+                      <th className="px-3 py-2">Lini / Bin</th>
                       <th className="px-3 py-2 text-right">Sisa</th>
                     </tr>
                   </thead>
@@ -108,6 +116,12 @@ export const StockOnHandDetailDrawer: React.FC<StockOnHandDetailDrawerProps> = (
                           <span className="block text-[10px] text-ink-secondary">
                             {ON_HAND_AREA_LABELS[lot.location]}
                           </span>
+                        </td>
+                        <td className="px-3 py-2 text-ink-secondary">
+                          {lot.lineName || 'Belum ditempatkan'}
+                          {lot.binCode && (
+                            <span className="block font-mono text-[10px]">{lot.binCode}</span>
+                          )}
                         </td>
                         <td className="px-3 py-2 text-right font-mono tabular-nums text-ink-emerald">
                           {lot.remainingBags} zak · {lot.remainingKg.toFixed(2)} kg

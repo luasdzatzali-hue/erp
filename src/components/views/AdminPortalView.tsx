@@ -74,6 +74,8 @@ function formatModuleLabel(mod: NormalizedAuditRow['module']): string {
   switch (mod) {
     case 'MASTER_BOM':
       return 'Master BOM';
+    case 'INBOUND':
+      return 'Inbound';
     case 'STOCK_ADJUSTMENT':
       return 'Stok & Saldo';
     case 'OEE_DOWNTIME':
@@ -680,6 +682,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                 >
                   <option value="ALL">Semua Modul ({normalizedAuditRows.length})</option>
                   <option value="MASTER_BOM">Master BOM</option>
+                  <option value="INBOUND">Penerimaan Inbound</option>
                   <option value="STOCK_ADJUSTMENT">Penyesuaian Stok</option>
                   <option value="OEE_DOWNTIME">Koreksi Downtime OEE</option>
                   <option value="SHIFT_CORRECTION">Koreksi Data Shift</option>

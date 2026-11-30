@@ -404,6 +404,9 @@ export interface PalletInventoryLot {
   initialKg: number;
   remainingKg: number;
   location: StorageLocation;
+  lineId?: string;
+  lineName?: string;
+  binCode?: string;
   batchLotNumber?: string;
 }
 
@@ -417,6 +420,9 @@ export interface MaterialReceipt {
   requestedQty: number;
   receivedQty: number;
   location: StorageLocation;
+  lineId?: string; // Lini produksi tujuan penempatan material saat penerimaan
+  lineName?: string;
+  binCode?: string; // Rak / bin fisik di area penyimpanan
   batchLotNumber?: string;
   status: 'Received' | 'Discrepancy';
   notes?: string;
@@ -722,6 +728,7 @@ export type AuditLogAction = 'CREATE' | 'UPDATE' | 'DELETE' | 'OVERRIDE';
 
 export type AuditLogModule =
   | 'MASTER_BOM'
+  | 'INBOUND'
   | 'STOCK_ADJUSTMENT'
   | 'OEE_DOWNTIME'
   | 'SHIFT_CORRECTION'

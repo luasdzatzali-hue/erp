@@ -15,6 +15,18 @@ export const ON_HAND_AREA_LABELS: Record<OnHandArea, string> = {
   STORAGE_TANK: 'Tangki Liquid'
 };
 
+export const UNASSIGNED_LINE_KEY = '__unassigned__';
+export const UNASSIGNED_LINE_LABEL = 'Belum ditempatkan';
+
+export type OnHandLineSource = 'RECEIPT' | 'REQUEST' | 'BOM_ESTIMATE' | 'UNASSIGNED';
+
+export const ON_HAND_LINE_SOURCE_LABELS: Record<OnHandLineSource, string> = {
+  RECEIPT: 'Dari penerimaan',
+  REQUEST: 'Dari permintaan',
+  BOM_ESTIMATE: 'Perkiraan BOM',
+  UNASSIGNED: 'Belum ditempatkan'
+};
+
 const BALANCE_FIELD: Record<OnHandArea, keyof MaterialStockBalance> = {
   CK: 'stockCk',
   WINEROTO: 'stockWineroto',
@@ -31,6 +43,9 @@ export interface OnHandFifoLot {
   remainingBags: number;
   remainingKg: number;
   weightPerBagKg: number;
+  lineId?: string;
+  lineName?: string;
+  binCode?: string;
   batchLotNumber?: string;
 }
 
@@ -47,6 +62,9 @@ export interface OnHandRow {
   materialType: string;
   totalKg: number;
   status: 'AMAN' | 'MENIPIS' | 'KOSONG';
+  lineKey: string;
+  lineName: string;
+  lineSource: OnHandLineSource;
   lines: string[];
   areas: OnHandAreaStock[];
   fifoNearest?: OnHandFifoLot;
@@ -64,6 +82,9 @@ function toFifoLot(lot: PalletInventoryLot): OnHandFifoLot {
     remainingBags: lot.remainingBags,
     remainingKg: lot.remainingKg,
     weightPerBagKg: lot.weightPerBagKg,
+    lineId: lot.lineId,
+    lineName: lot.lineName,
+    binCode: lot.binCode,
     batchLotNumber: lot.batchLotNumber
   };
 }
@@ -76,6 +97,11 @@ function sortFifoLots(lots: OnHandFifoLot[]): OnHandFifoLot[] {
     if (byReceipt !== 0) return byReceipt;
     return a.palletId.localeCompare(b.palletId);
   });
+}
+
+function findLineName(state: AppState, lineId?: string): string {
+  if (!lineId) return UNASSIGNED_LINE_LABEL;
+  return (state.master.productionLines || []).find(line => line.id === lineId)?.name || lineId;
 }
 
 function resolveLinesForMaterial(state: AppState, materialId: string): string[] {
@@ -102,6 +128,60 @@ function resolveLinesForMaterial(state: AppState, materialId: string): string[] 
   }
 
   return Array.from(lines).slice(0, 3);
+}
+
+interface ResolvedLine {
+  lineKey: string;
+  lineName: string;
+  lineSource: OnHandLineSource;
+}
+
+function resolvePrimaryLine(
+  state: AppState,
+  materialId: string,
+  estimatedLines: string[]
+): ResolvedLine {
+  const receiptLine = (state.transactions.receipts || [])
+    .filter(
+      r =>
+        r.materialId === materialId &&
+        (r.status === 'Received' || r.status === 'Discrepancy') &&
+        Boolean(r.lineId)
+    )
+    .sort((a, b) => b.receivedQty - a.receivedQty || b.date.localeCompare(a.date))[0];
+
+  if (receiptLine?.lineId) {
+    return {
+      lineKey: receiptLine.lineId,
+      lineName: receiptLine.lineName || findLineName(state, receiptLine.lineId),
+      lineSource: 'RECEIPT'
+    };
+  }
+
+  const requestLine = (state.transactions.requests || []).find(
+    r => r.materialId === materialId && Boolean(r.lineId)
+  );
+  if (requestLine?.lineId) {
+    return {
+      lineKey: requestLine.lineId,
+      lineName: requestLine.lineName || findLineName(state, requestLine.lineId),
+      lineSource: 'REQUEST'
+    };
+  }
+
+  if (estimatedLines.length > 0) {
+    return {
+      lineKey: `estimated:${estimatedLines[0]}`,
+      lineName: estimatedLines[0],
+      lineSource: 'BOM_ESTIMATE'
+    };
+  }
+
+  return {
+    lineKey: UNASSIGNED_LINE_KEY,
+    lineName: UNASSIGNED_LINE_LABEL,
+    lineSource: 'UNASSIGNED'
+  };
 }
 
 export function buildOnHandRows(state: AppState): OnHandRow[] {
@@ -133,6 +213,8 @@ export function buildOnHandRows(state: AppState): OnHandRow[] {
       const totalKg = areaStocks.reduce((sum, area) => sum + area.qtyKg, 0);
       const status: OnHandRow['status'] =
         totalKg <= 0 ? 'KOSONG' : balance?.isLowStock ? 'MENIPIS' : 'AMAN';
+      const estimatedLines = resolveLinesForMaterial(state, material.id);
+      const line = resolvePrimaryLine(state, material.id, estimatedLines);
 
       return {
         materialId: material.id,
@@ -141,11 +223,19 @@ export function buildOnHandRows(state: AppState): OnHandRow[] {
         materialType: material.type,
         totalKg,
         status,
-        lines: resolveLinesForMaterial(state, material.id),
+        lineKey: line.lineKey,
+        lineName: line.lineName,
+        lineSource: line.lineSource,
+        lines: estimatedLines,
         areas: areaStocks,
         fifoNearest: fifoLots[0],
         fifoLots
       };
     })
-    .sort((a, b) => b.totalKg - a.totalKg || a.materialName.localeCompare(b.materialName));
+    .sort(
+      (a, b) =>
+        a.lineName.localeCompare(b.lineName) ||
+        b.totalKg - a.totalKg ||
+        a.materialName.localeCompare(b.materialName)
+    );
 }
