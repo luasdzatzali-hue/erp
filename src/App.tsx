@@ -1,4 +1,5 @@
 import { Toaster } from 'sonner';
+import { Analytics } from '@vercel/analytics/react';
 import { useErp } from './context/ErpContext';
 import { AuthRoute } from './components/layout/AuthRoute';
 import { StationMonitorRoute } from './components/layout/StationMonitorRoute';
@@ -25,6 +26,7 @@ export default function App() {
         duration={3200}
         toastOptions={{ className: 'font-sans text-xs border border-border shadow-xl' }}
       />
+      <Analytics />
     </>
   );
 }
