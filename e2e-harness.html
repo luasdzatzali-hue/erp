@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>E2E Harness — request → receive → usage → on-hand</title>
+  </head>
+  <body>
+    <h1>E2E Harness</h1>
+    <button id="btn-request" type="button">Buat Permintaan</button>
+    <button id="btn-receive" type="button">Terima Barang</button>
+    <button id="btn-usage" type="button">Catat Pemakaian</button>
+    <button id="btn-retry" type="button">Retry Penerimaan</button>
+    <pre id="status"></pre>
+    <dl>
+      <dt>timezone</dt><dd id="timezone">-</dd>
+      <dt>shift-fixed</dt><dd id="shift-fixed">-</dd>
+      <dt>state-summary</dt><dd id="state-summary">-</dd>
+      <dt>last-receipt</dt><dd id="last-receipt">-</dd>
+      <dt>last-usage</dt><dd id="last-usage">-</dd>
+      <dt>retry-result</dt><dd id="retry-result">-</dd>
+      <dt>onhand</dt><dd id="onhand">-</dd>
+      <dt>reconciliation</dt><dd id="reconciliation">-</dd>
+    </dl>
+    <script type="module" src="/e2e/harness.ts"></script>
+  </body>
+</html>

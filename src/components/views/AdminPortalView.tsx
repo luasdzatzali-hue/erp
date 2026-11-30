@@ -27,6 +27,7 @@ import { getCurrentShift } from '../../utils/shifts';
 import { calculateStockBalances } from '../../utils/storage';
 import { getActiveWeeklyPlan } from '../../utils/weeklyPlanComparison';
 import { calculateShiftAllLinesOee } from '../../utils/oeeEngine';
+import { StockReconciliationPanel } from './admin/StockReconciliationPanel';
 
 interface AdminPortalViewProps {
   state: AppState;
@@ -38,7 +39,7 @@ interface AdminPortalViewProps {
   showToast: (msg: string, isError?: boolean) => void;
 }
 
-type PortalSubTab = 'WORKFLOW' | 'AUDIT_ANOMALY';
+type PortalSubTab = 'WORKFLOW' | 'RECONCILIATION' | 'AUDIT_ANOMALY';
 type AuditFilterModule = 'ALL' | AuditLogModule | 'ANOMALY' | 'SECURITY';
 
 interface NormalizedAuditRow {
@@ -414,12 +415,16 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
             <h1 className="font-extrabold text-sm sm:text-base text-ink-primary tracking-tight mt-0.5">
               {activeSubTab === 'WORKFLOW'
                 ? 'Pusat Alur Kerja Operasional Pabrik (7 Tahap Berurutan)'
-                : 'Audit Trail & Log Anomali Operasional (Immutable Governance)'}
+                : activeSubTab === 'RECONCILIATION'
+                  ? 'Rekonsiliasi Saldo Stok vs Lot (Ledger)'
+                  : 'Audit Trail & Log Anomali Operasional (Immutable Governance)'}
             </h1>
             <p className="text-[11px] text-ink-secondary mt-0.5">
               {activeSubTab === 'WORKFLOW'
                 ? 'Ikuti urutan langkah 01 sampai 07 dari persiapan Master BOM hingga eksekusi Manufacturing di lini produksi.'
-                : 'Rekam jejak perubahan Master BOM, penyesuaian stok, koreksi shift/OEE, anomali kecepatan & variance material.'}
+                : activeSubTab === 'RECONCILIATION'
+                  ? 'Telusuri selisih saldo dan lot per material/area beserta movement penyusunnya.'
+                  : 'Rekam jejak perubahan Master BOM, penyesuaian stok, koreksi shift/OEE, anomali kecepatan & variance material.'}
             </p>
           </div>
         </div>
@@ -466,32 +471,18 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
       {/* Sub-navigation Tabs */}
       <div className="flex flex-wrap items-center justify-between gap-2 bg-surface border border-border-subtle p-1.5 rounded-xl">
         <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setActiveSubTab('WORKFLOW')}
-            className={`px-3.5 py-2 rounded-lg text-xs font-bold flex items-center gap-2 whitespace-nowrap shrink-0 transition ${
-              activeSubTab === 'WORKFLOW'
-                ? 'bg-accent-primary text-accent-primary-foreground'
-                : 'text-ink-secondary hover:text-ink-primary hover:bg-elevated'
-            }`}
-          >
+          <button type="button" onClick={() => setActiveSubTab('WORKFLOW')} className={`px-3.5 py-2 rounded-lg text-xs font-bold flex items-center gap-2 whitespace-nowrap shrink-0 transition ${activeSubTab === 'WORKFLOW' ? 'bg-accent-primary text-accent-primary-foreground' : 'text-ink-secondary hover:text-ink-primary hover:bg-elevated'}`}>
             <Layers className="w-3.5 h-3.5" />
             <span>Alur Kerja (7 Tahap)</span>
           </button>
-          <button
-            type="button"
-            onClick={() => setActiveSubTab('AUDIT_ANOMALY')}
-            className={`px-3.5 py-2 rounded-lg text-xs font-bold flex items-center gap-2 whitespace-nowrap shrink-0 transition ${
-              activeSubTab === 'AUDIT_ANOMALY'
-                ? 'bg-amber-600 text-white'
-                : 'text-ink-secondary hover:text-ink-primary hover:bg-elevated'
-            }`}
-          >
+          <button type="button" onClick={() => setActiveSubTab('RECONCILIATION')} className={`px-3.5 py-2 rounded-lg text-xs font-bold flex items-center gap-2 whitespace-nowrap shrink-0 transition ${activeSubTab === 'RECONCILIATION' ? 'bg-emerald-600 text-white' : 'text-ink-secondary hover:text-ink-primary hover:bg-elevated'}`}>
+            <Scale className="w-3.5 h-3.5" />
+            <span>Rekonsiliasi Stok</span>
+          </button>
+          <button type="button" onClick={() => setActiveSubTab('AUDIT_ANOMALY')} className={`px-3.5 py-2 rounded-lg text-xs font-bold flex items-center gap-2 whitespace-nowrap shrink-0 transition ${activeSubTab === 'AUDIT_ANOMALY' ? 'bg-amber-600 text-white' : 'text-ink-secondary hover:text-ink-primary hover:bg-elevated'}`}>
             <History className="w-3.5 h-3.5" />
             <span>Audit Trail &amp; Log Anomali</span>
-            <span className="font-mono tabular-nums px-1.5 py-0.5 rounded bg-black/20 text-[10px]">
-              {normalizedAuditRows.length}
-            </span>
+            <span className="font-mono tabular-nums px-1.5 py-0.5 rounded bg-black/20 text-[10px]">{normalizedAuditRows.length}</span>
           </button>
         </div>
 
@@ -575,6 +566,8 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
             );
           })}
         </div>
+      ) : activeSubTab === 'RECONCILIATION' ? (
+        <StockReconciliationPanel state={state} />
       ) : (
         /* Audit Trail & Log Anomali Governance View */
         <div className="space-y-4">
