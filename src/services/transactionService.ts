@@ -47,11 +47,8 @@ import {
   IiotTelemetryEventDoc,
   ShiftOeeSnapshotDoc
 } from '../utils/oeeEngine';
-import {
-  enqueueOfflineSyncItem,
-  getBrowserOnlineStatus,
-  isNetworkOrOfflineError
-} from '../utils/offlineQueue';
+import { enqueueOfflineSyncItem, getBrowserOnlineStatus, isNetworkOrOfflineError } from '../utils/offlineQueue';
+import { indexTransactionMovements } from './stockMovementService';
 
 export type FirestoreTransactionType =
   | 'REQUEST'
@@ -195,6 +192,7 @@ export async function appendTransaction(
     await runFirestoreWriteWithGuard(() =>
       setDoc(doc(db, 'workspaces', safeWorkspaceId, 'transactions', normalized.id), normalized)
     );
+    indexTransactionMovements(safeWorkspaceId, normalized.payload);
     return normalized;
   } catch (error) {
     if (isQuotaExceededError(error)) {
@@ -258,6 +256,7 @@ export async function updateTransactionDoc(
     await runFirestoreWriteWithGuard(() =>
       setDoc(doc(db, 'workspaces', safeWorkspaceId, 'transactions', normalized.id), normalized)
     );
+    indexTransactionMovements(safeWorkspaceId, normalized.payload);
   } catch (error) {
     if (isQuotaExceededError(error)) {
       tripCloudWriteQuotaPause();

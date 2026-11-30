@@ -236,6 +236,76 @@ service cloud.firestore {
       return val is int || val is float;
     }
 
+    // Sprint 4 — integritas ledger stok dan inbound.
+    function isValidStorageArea(area) {
+      return area in ['CK', 'WINEROTO', 'STORAGE_TANK'];
+    }
+
+    function isValidReceiptPayload(payload) {
+      return payload is map &&
+        payload.keys().hasAll(['id', 'materialId', 'receivedQty', 'location', 'status']) &&
+        isValidId(payload.id) &&
+        isValidId(payload.materialId) &&
+        isNum(payload.receivedQty) && payload.receivedQty > 0 &&
+        isValidStorageArea(payload.location) &&
+        payload.status in ['Received', 'Discrepancy'] &&
+        (!('requestId' in payload) || payload.requestId == null || isValidId(payload.requestId)) &&
+        (!('lineId' in payload) || payload.lineId == null || isValidId(payload.lineId)) &&
+        (!('binCode' in payload) || payload.binCode == null ||
+          (payload.binCode is string && payload.binCode.size() <= 64));
+    }
+
+    // Q4: penyesuaian negatif wajib membawa alasan (audit ditulis klien).
+    function isValidAdjustmentPayload(payload) {
+      return payload is map &&
+        (!isNum(payload.deltaKg) || payload.deltaKg >= 0 ||
+          (payload.reason is string && payload.reason.size() >= 3 && payload.reason.size() <= 500));
+    }
+
+    function isValidWorkspaceTransactionStrict(data) {
+      return isValidWorkspaceTransaction(data) &&
+        (data.type != 'RECEIPT' || isValidReceiptPayload(data.payload)) &&
+        (data.type != 'ADJUSTMENT' || isValidAdjustmentPayload(data.payload)) &&
+        // Receipt dengan requestId memakai id deterministik rec_req_<requestId>.
+        // Duplikat requestId menjadi update pada dokumen yang sama dan ditolak.
+        (data.type != 'RECEIPT' ||
+          !('requestId' in data.payload) ||
+          data.payload.requestId == null ||
+          !isValidId(data.payload.requestId) ||
+          data.id == 'rec_req_' + data.payload.requestId);
+    }
+
+    function isValidStockMovement(data) {
+      return data is map &&
+        data.keys().hasAll([
+          'id', 'type', 'materialId', 'qtyKgSigned', 'occurredAt', 'date', 'idempotencyKey'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'workspaceId', 'type', 'materialId', 'qtyKgSigned', 'occurredAt', 'date',
+          'shift', 'lotId', 'receiptNumber', 'batchLotNumber', 'from', 'to', 'receiptId',
+          'requestId', 'usageId', 'transferId', 'adjustmentId', 'reversesMovementId',
+          'idempotencyKey', 'actorEmail', 'notes'
+        ]) &&
+        isValidId(data.id) &&
+        data.type in ['OPENING', 'RECEIPT', 'TRANSFER', 'ISSUE', 'REJECT', 'ADJUST'] &&
+        isValidId(data.materialId) &&
+        isNum(data.qtyKgSigned) && data.qtyKgSigned != 0 &&
+        data.occurredAt is string && data.occurredAt.size() >= 1 && data.occurredAt.size() <= 64 &&
+        data.date is string && data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        data.idempotencyKey is string && data.idempotencyKey.size() >= 1 && data.idempotencyKey.size() <= 128 &&
+        (data.type != 'ADJUST' || data.qtyKgSigned >= 0 ||
+          (data.notes is string && data.notes.size() >= 3));
+    }
+
+    function isValidMonthlyMovementDoc(data) {
+      return data is map &&
+        data.keys().hasAll(['movement', 'monthKey', 'writtenAt']) &&
+        data.keys().hasOnly(['movement', 'monthKey', 'writtenAt']) &&
+        isValidStockMovement(data.movement) &&
+        data.monthKey is string && data.monthKey.matches('^[0-9]{6}$') &&
+        data.writtenAt == request.time;
+    }
+
     function isValidSblBucket(bucket) {
       return bucket is map &&
         bucket.keys().hasAll(['minutes', 'lossKg']) &&
@@ -820,7 +890,7 @@ service cloud.firestore {
         allow create: if isValidId(workspaceId) &&
           isValidId(txId) &&
           isVerified() &&
-          isValidWorkspaceTransaction(incoming()) &&
+          isValidWorkspaceTransactionStrict(incoming()) &&
           incoming().id == txId &&
           (
             isWorkspaceAdmin(workspaceId) ||
@@ -829,7 +899,8 @@ service cloud.firestore {
         allow update: if isValidId(workspaceId) &&
           isValidId(txId) &&
           isVerified() &&
-          isValidWorkspaceTransaction(incoming()) &&
+          existing().type != 'RECEIPT' &&
+          isValidWorkspaceTransactionStrict(incoming()) &&
           incoming().id == existing().id &&
           incoming().type == existing().type &&
           incoming().diff(existing()).affectedKeys().hasOnly(['timestamp', 'actorEmail', 'payload', 'shift', 'skuCode']) &&
@@ -1049,6 +1120,52 @@ service cloud.firestore {
           ]) &&
           canManageOpenClosure(workspaceId);
         allow delete: if false;
+      }
+
+      // 12. Monthly Stock Movement Index (derived from transaction payloads).
+      // Sumber kebenaran tetap movement di payload transaksi; indeks ini bisa
+      // dibangun ulang via backfill sehingga sengaja immutable.
+      match /movements/{monthKey} {
+        allow get: if isValidId(workspaceId) &&
+          isValidId(monthKey) &&
+          isWorkspaceAuthorized(workspaceId);
+        allow list: if isValidId(workspaceId) &&
+          isWorkspaceAuthorized(workspaceId) &&
+          request.query.limit <= 500;
+
+        match /{movementId} {
+          allow get: if isValidId(workspaceId) &&
+            isValidId(monthKey) &&
+            isValidId(movementId) &&
+            isWorkspaceAuthorized(workspaceId);
+          allow list: if isValidId(workspaceId) &&
+            isWorkspaceAuthorized(workspaceId) &&
+            request.query.limit <= 500;
+          allow create: if isValidId(workspaceId) &&
+            isValidId(monthKey) &&
+            monthKey.matches('^[0-9]{6}$') &&
+            isValidId(movementId) &&
+            isVerified() &&
+            (
+              isWorkspaceAdmin(workspaceId) ||
+              (isWorkspaceOperator(workspaceId) &&
+                'actorEmail' in incoming().movement &&
+                incoming().movement.actorEmail is string &&
+                incoming().movement.actorEmail.lower() == userEmailLower())
+            ) &&
+            isValidMonthlyMovementDoc(incoming()) &&
+            incoming().movement.id == movementId &&
+            incoming().monthKey == monthKey;
+          // Retry aman: movement identik, hanya writtenAt yang berubah.
+          allow update: if isValidId(workspaceId) &&
+            isValidId(monthKey) &&
+            isValidId(movementId) &&
+            isWorkspaceAuthorized(workspaceId) &&
+            incoming().movement == existing().movement &&
+            incoming().monthKey == existing().monthKey &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['writtenAt']);
+          allow delete: if false;
+        }
       }
     }
   }

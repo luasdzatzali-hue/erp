@@ -56,10 +56,47 @@ function appendSafely(state: StockLedgerState, movement: StockMovement): StockLe
   }
 }
 
+/**
+ * `master.materials.initialStock*` sudah diupdate ke nilai BARU saat admin
+ * melakukan penyesuaian saldo awal. ADJUST yang ikut payload karenanya harus
+ * dikurangkan dari OPENING agar tidak dihitung dua kali (Sprint 4).
+ */
+function collectInitialStockAdjustments(
+  adjustments: MaterialStockAdjustment[]
+): Map<string, number> {
+  const deltas = new Map<string, number>();
+  adjustments.forEach(adj => {
+    (adj.ledger?.movements || []).forEach(movement => {
+      if (movement.type !== 'ADJUST' || !movement.adjustmentId) return;
+      const area = (movement.to || movement.from)?.area;
+      if (!area) return;
+      const key = `${movement.materialId}::${area}`;
+      deltas.set(key, (deltas.get(key) ?? 0) + movement.qtyKgSigned);
+    });
+  });
+  return deltas;
+}
+
 /** Proyeksikan seluruh carrier transaksi menjadi satu state ledger. */
 export function buildLedgerFromTransactions(input: LedgerProjectionInput): StockLedgerState {
   let ledger = createEmptyLedger();
-  buildOpeningMovements(input.materials).forEach(movement => {
+  const deltas = collectInitialStockAdjustments(input.stockAdjustments);
+  const openingMaterials = input.materials.map(material => ({
+    ...material,
+    initialStockCk: Math.max(
+      0,
+      Number(material.initialStockCk ?? 0) - (deltas.get(`${material.id}::CK`) ?? 0)
+    ),
+    initialStockWineroto: Math.max(
+      0,
+      Number(material.initialStockWineroto ?? 0) - (deltas.get(`${material.id}::WINEROTO`) ?? 0)
+    ),
+    initialStockTank: Math.max(
+      0,
+      Number(material.initialStockTank ?? 0) - (deltas.get(`${material.id}::STORAGE_TANK`) ?? 0)
+    )
+  }));
+  buildOpeningMovements(openingMaterials).forEach(movement => {
     ledger = appendSafely(ledger, movement);
   });
 

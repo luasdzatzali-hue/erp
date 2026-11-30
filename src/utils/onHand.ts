@@ -4,6 +4,7 @@ import {
   resolveProductionLinesForSkuWip
 } from './lineResolver';
 import { calculateStockBalances, getMaterialPalletInventory, MaterialStockBalance } from './storage';
+import { getLedgerAreaBalances } from './stockLedgerOnHand';
 
 export type OnHandArea = Extract<StorageLocation, 'CK' | 'WINEROTO' | 'STORAGE_TANK'>;
 
@@ -186,12 +187,15 @@ function resolvePrimaryLine(
 
 export function buildOnHandRows(state: AppState): OnHandRow[] {
   const balances = calculateStockBalances(state);
+  const ledgerBalances = getLedgerAreaBalances(state);
 
   return state.master.materials
     .map(material => {
       const balance = balances[material.id];
       const areaStocks: OnHandAreaStock[] = ON_HAND_AREAS.map(location => {
-        const qtyKg = Number(balance?.[BALANCE_FIELD[location]] ?? 0);
+        const qtyKg = ledgerBalances
+          ? ledgerBalances.get(`${material.id}::${location}`) ?? 0
+          : Number(balance?.[BALANCE_FIELD[location]] ?? 0);
         const fifoNearest = qtyKg > 0
           ? sortFifoLots(
               getMaterialPalletInventory(state, material.id, location)
@@ -211,8 +215,11 @@ export function buildOnHandRows(state: AppState): OnHandRow[] {
       );
 
       const totalKg = areaStocks.reduce((sum, area) => sum + area.qtyKg, 0);
+      const isLowStock = ledgerBalances
+        ? totalKg < (material.minStockAlert || 50)
+        : Boolean(balance?.isLowStock);
       const status: OnHandRow['status'] =
-        totalKg <= 0 ? 'KOSONG' : balance?.isLowStock ? 'MENIPIS' : 'AMAN';
+        totalKg <= 0 ? 'KOSONG' : isLowStock ? 'MENIPIS' : 'AMAN';
       const estimatedLines = resolveLinesForMaterial(state, material.id);
       const line = resolvePrimaryLine(state, material.id, estimatedLines);
 
