@@ -124,7 +124,7 @@ export const SixBigLossesPareto: React.FC<SixBigLossesParetoProps> = ({
           </div>
           <div className="flex justify-between gap-4">
             <span className="text-ink-secondary">Ekuivalen Output:</span>
-            <span className="font-bold text-ink-cyan">
+            <span className="font-bold text-red-700">
               {row.equivalentLossCartons.toLocaleString('id-ID')} ktn
             </span>
           </div>
@@ -142,7 +142,7 @@ export const SixBigLossesPareto: React.FC<SixBigLossesParetoProps> = ({
   return (
     <section
       aria-label="Pareto Six Big Losses"
-      className="bg-surface border border-border-subtle rounded-xl p-4 sm:p-5 flex flex-col justify-between gap-4 h-full no-print"
+      className="bg-surface border border-border-subtle/80 rounded-2xl p-4 sm:p-5 shadow-sm flex flex-col justify-between gap-4 h-full no-print"
     >
       {/* Header & Metric Toggle */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border-subtle">
@@ -218,7 +218,7 @@ export const SixBigLossesPareto: React.FC<SixBigLossesParetoProps> = ({
             <button
               type="button"
               onClick={() => onLogLossAction(topBottleneck)}
-              className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold transition flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              className="px-3 py-1.5 rounded-lg bg-red-700 hover:bg-red-800 text-white text-xs font-semibold transition flex items-center gap-1.5 whitespace-nowrap shrink-0"
             >
               <ShieldAlert className="w-3.5 h-3.5" />
               <span>Input / Audit Loss</span>
@@ -300,7 +300,7 @@ export const SixBigLossesPareto: React.FC<SixBigLossesParetoProps> = ({
             >
               {chartData.map((entry, idx) => {
                 const fill = !entry.isVital80
-                  ? '#38bdf8'
+                  ? '#cbd5e1'
                   : idx === 0
                   ? '#f43f5e'
                   : '#f59e0b';
@@ -311,9 +311,9 @@ export const SixBigLossesPareto: React.FC<SixBigLossesParetoProps> = ({
               yAxisId="right"
               type="monotone"
               dataKey="cumulativePct"
-              stroke="#22d3ee"
+              stroke="#0f172a"
               strokeWidth={2.5}
-              dot={{ r: 3.5, fill: '#22d3ee', strokeWidth: 0 }}
+              dot={{ r: 3.5, fill: '#0f172a', strokeWidth: 0 }}
               activeDot={{ r: 5 }}
             />
           </ComposedChart>
@@ -332,11 +332,11 @@ export const SixBigLossesPareto: React.FC<SixBigLossesParetoProps> = ({
             <span>Kontributor Vital ≤80%</span>
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-xs bg-sky-400 inline-block" />
+            <span className="w-2.5 h-2.5 rounded-xs bg-slate-300 inline-block" />
             <span>Sekunder (&gt;80%)</span>
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-3 h-0.5 bg-cyan-400 inline-block" />
+            <span className="w-3 h-0.5 bg-slate-900 inline-block" />
             <span>Garis Kumulatif %</span>
           </span>
         </div>

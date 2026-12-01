@@ -96,15 +96,15 @@ const OeeKpiCard: React.FC<OeeKpiCardProps> = ({
   const isPositive = delta >= 0;
 
   return (
-    <div className="bg-surface border border-border-subtle rounded-xl p-4 flex flex-col justify-between gap-3">
+    <div className="bg-surface border border-border-subtle/80 rounded-2xl p-4 shadow-sm flex flex-col justify-between gap-3">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-ink-secondary">
+          <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-ink-secondary">
             {icon}
             <span className="truncate">{title}</span>
           </div>
           <div className="flex items-baseline gap-2 mt-1.5">
-            <span className="text-2xl sm:text-3xl font-extrabold font-mono text-ink-primary tabular-nums tracking-tight">
+            <span className="text-2xl font-bold text-ink-primary tabular-nums tracking-tight">
               {valuePct.toFixed(1)}%
             </span>
             <span
@@ -205,15 +205,15 @@ export const ExecutiveOeeKpiStrip: React.FC<ExecutiveOeeKpiStripProps> = ({
       ? '#f59e0b'
       : '#f43f5e';
   const availStroke =
-    analytics.availability >= analytics.availabilityTargetPct ? '#10b981' : '#06b6d4';
+    analytics.availability >= analytics.availabilityTargetPct ? '#10b981' : '#f59e0b';
   const perfStroke =
     analytics.performance >= analytics.performanceTargetPct ? '#10b981' : '#f59e0b';
-  const qualStroke = analytics.quality >= analytics.qualityTargetPct ? '#10b981' : '#a855f7';
+  const qualStroke = analytics.quality >= analytics.qualityTargetPct ? '#10b981' : '#f43f5e';
 
   return (
     <section aria-label="Executive OEE KPI Strip" className="space-y-3 no-print">
       {/* Quick Filter Toolbar */}
-      <div className="bg-surface border border-border-subtle rounded-xl px-3.5 py-2.5 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+      <div className="bg-surface border border-border-subtle/80 rounded-2xl px-3.5 py-2.5 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <span className="font-bold text-ink-primary flex items-center gap-1.5 whitespace-nowrap">
             <Gauge className="w-4 h-4 text-accent-primary shrink-0" />
@@ -311,9 +311,9 @@ export const ExecutiveOeeKpiStrip: React.FC<ExecutiveOeeKpiStripProps> = ({
           barColorClass={
             analytics.availability >= analytics.availabilityTargetPct
               ? 'bg-emerald-500'
-              : 'bg-cyan-500'
+              : 'bg-amber-500'
           }
-          icon={<Activity className="w-3.5 h-3.5 text-ink-cyan shrink-0" />}
+          icon={<Activity className="w-3.5 h-3.5 text-ink-amber shrink-0" />}
         />
 
         <OeeKpiCard
@@ -345,9 +345,9 @@ export const ExecutiveOeeKpiStrip: React.FC<ExecutiveOeeKpiStripProps> = ({
           }`}
           strokeColor={qualStroke}
           barColorClass={
-            analytics.quality >= analytics.qualityTargetPct ? 'bg-emerald-500' : 'bg-purple-500'
+            analytics.quality >= analytics.qualityTargetPct ? 'bg-emerald-500' : 'bg-rose-500'
           }
-          icon={<ShieldCheck className="w-3.5 h-3.5 text-ink-purple shrink-0" />}
+          icon={<ShieldCheck className="w-3.5 h-3.5 text-ink-rose shrink-0" />}
         />
       </div>
     </section>

@@ -297,30 +297,30 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
       {/* Odoo MES Management Read-Only Banner */}
       {isManagement && (
-        <div className="bg-surface border border-tint-indigo-border p-3 sm:p-4 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-sm no-print">
+        <div className="bg-surface border border-border-subtle/80 p-3 sm:p-4 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-sm no-print">
           <div className="flex items-center space-x-3">
-            <div className="w-8 h-8 rounded-lg bg-tint-indigo text-ink-indigo border border-tint-indigo-border flex items-center justify-center shrink-0">
+            <div className="w-8 h-8 rounded-lg bg-red-50 text-red-700 border border-red-200 flex items-center justify-center shrink-0">
               <Eye className="w-4 h-4" />
             </div>
             <div>
               <p className="text-xs font-bold text-ink-primary">
-                Odoo MRP Portal: Mode Management (Pantau Saja)
+                Production ERP Portal: Mode Management (Pantau Saja)
               </p>
               <p className="text-[11px] text-ink-secondary mt-0.5">
                 Memantau OEE real-time, produksi berjalan, saldo stok material di gudang (CK &amp; WINEROTO), serta telemetri tangki WIP. Akses mutasi transaksi dibatasi.
               </p>
             </div>
           </div>
-          <span className="self-start sm:self-center text-[11px] font-mono font-bold text-ink-indigo whitespace-nowrap">
+          <span className="self-start sm:self-center text-[11px] font-mono font-bold text-red-700 whitespace-nowrap">
             READ-ONLY VIEW
           </span>
         </div>
       )}
 
       {/* Control Room Header Command Bar */}
-      <div className="bg-surface/90 backdrop-blur-md border border-border-subtle px-4 py-3.5 rounded-xl flex flex-col lg:flex-row lg:items-center justify-between gap-3 shadow-sm no-print">
+      <div className="bg-surface/95 backdrop-blur-md border border-border-subtle/80 px-4 py-3.5 rounded-2xl flex flex-col lg:flex-row lg:items-center justify-between gap-3 shadow-sm no-print">
         <div className="flex items-start sm:items-center gap-3">
-          <div className="w-9 h-9 rounded-lg bg-tint-cyan border border-tint-cyan-border text-ink-cyan flex items-center justify-center shrink-0">
+          <div className="w-9 h-9 rounded-lg bg-red-50 border border-red-200 text-red-700 flex items-center justify-center shrink-0">
             <Activity className="w-5 h-5" />
           </div>
           <div>
@@ -345,17 +345,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <button
             type="button"
             onClick={() => onSwitchTab('weekly-planning')}
-            className="px-3 py-2 bg-canvas/85 hover:bg-elevated text-ink-emerald border border-tint-emerald-border hover:border-ink-emerald/60 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            className="px-3 py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 hover:border-red-600/50 rounded-xl text-xs font-semibold transition flex items-center gap-1.5 whitespace-nowrap shrink-0"
           >
-            <CalendarRange className="w-3.5 h-3.5 text-ink-emerald" />
+            <CalendarRange className="w-3.5 h-3.5 text-red-700" />
             <span>Tahap 02: Planning Mingguan</span>
           </button>
           <button
             type="button"
             onClick={() => onSwitchTab('sheets-sync')}
-            className="px-3 py-2 bg-canvas/85 hover:bg-elevated text-ink-emerald border border-tint-emerald-border hover:border-ink-emerald/60 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            className="px-3 py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 hover:border-red-600/50 rounded-xl text-xs font-semibold transition flex items-center gap-1.5 whitespace-nowrap shrink-0"
           >
-            <FileSpreadsheet className="w-3.5 h-3.5 text-ink-emerald" />
+            <FileSpreadsheet className="w-3.5 h-3.5 text-red-700" />
             <span>
               Sync Sheets{unsyncedProductionCount > 0 ? ` (${unsyncedProductionCount})` : ''}
             </span>
@@ -363,24 +363,24 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <button
             type="button"
             onClick={() => onSwitchTab('tank-monitoring')}
-            className="px-3 py-2 bg-canvas/85 hover:bg-elevated text-ink-cyan border border-tint-cyan-border hover:border-accent-primary rounded-lg text-xs font-semibold transition flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            className="px-3 py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 hover:border-red-600/50 rounded-xl text-xs font-semibold transition flex items-center gap-1.5 whitespace-nowrap shrink-0"
           >
-            <Cylinder className="w-3.5 h-3.5 text-accent-primary" />
+            <Cylinder className="w-3.5 h-3.5 text-red-700" />
             <span>Tangki WIP ({state.master.tanks.length})</span>
           </button>
           <button
             type="button"
             onClick={() => onSwitchTab('pemakaian')}
-            className="px-3 py-2 bg-canvas/85 hover:bg-elevated text-ink-amber border border-tint-amber-border hover:border-ink-amber/60 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            className="px-3 py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 hover:border-red-600/50 rounded-xl text-xs font-semibold transition flex items-center gap-1.5 whitespace-nowrap shrink-0"
           >
-            <Layers className="w-3.5 h-3.5 text-ink-amber" />
+            <Layers className="w-3.5 h-3.5 text-red-700" />
             <span>Gantt &amp; Batch WIP</span>
           </button>
           {onOpenPdfModal && (
             <button
               type="button"
               onClick={onOpenPdfModal}
-              className="px-3.5 py-2 bg-accent-primary hover:bg-accent-primary-hover text-accent-primary-foreground rounded-lg text-xs font-bold transition flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-sm"
+              className="px-3.5 py-2 bg-red-700 hover:bg-red-800 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-sm"
             >
               <FileText className="w-3.5 h-3.5" />
               <span>Laporan Shift PDF</span>

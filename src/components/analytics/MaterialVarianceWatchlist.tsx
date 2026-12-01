@@ -342,7 +342,7 @@ export const MaterialVarianceWatchlist: React.FC<MaterialVarianceWatchlistProps>
   return (
     <section
       aria-label="Real-Time Material Variance and Yield Watchlist"
-      className="bg-surface border border-border-subtle rounded-xl p-4 sm:p-5 flex flex-col justify-between gap-4 h-full no-print"
+      className="bg-surface border border-border-subtle/80 rounded-2xl p-4 sm:p-5 shadow-sm flex flex-col justify-between gap-4 h-full no-print"
     >
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-border-subtle">
@@ -351,7 +351,7 @@ export const MaterialVarianceWatchlist: React.FC<MaterialVarianceWatchlistProps>
             className={`w-8 h-8 rounded-lg border flex items-center justify-center shrink-0 ${
               criticalCount > 0
                 ? 'bg-tint-rose border-tint-rose-border text-ink-rose'
-                : 'bg-tint-cyan border-tint-cyan-border text-ink-cyan'
+                : 'bg-elevated border-border-subtle text-ink-secondary'
             }`}
           >
             <FileWarning className="w-4 h-4" />

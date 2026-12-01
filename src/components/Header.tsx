@@ -17,12 +17,16 @@ import {
   RefreshCw,
   WifiOff,
   Smartphone,
-  Monitor
+  Monitor,
+  Users,
+  Database,
+  Factory
 } from 'lucide-react';
 import { AppState } from '../types';
 import { resolveEffectiveRole } from '../utils/roleAccess';
 import { getCurrentShift } from '../utils/shifts';
 import { UiMode } from '../utils/uiMode';
+import { USE_STOCK_LEDGER } from '../utils/featureFlags';
 
 interface HeaderProps {
   state: AppState;
@@ -68,6 +72,7 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenTankModal,
   onOpenPdfModal,
   onOpenRoleSwitcher,
+  onOpenUserManagement,
   onSwitchTab,
   onSignOut,
   onOpenCommandMenu,
@@ -164,20 +169,35 @@ export const Header: React.FC<HeaderProps> = ({
       ];
 
   return (
-    <header className="h-11 bg-surface-header border-b border-border-subtle z-20 shrink-0 sticky top-0 text-ink-primary no-print">
+    <header className="h-11 lg:h-14 bg-surface-header border-b border-border-subtle z-20 shrink-0 sticky top-0 text-ink-primary no-print">
       <div className="h-full px-2.5 sm:px-3.5 flex items-center justify-between gap-2">
-        {/* Left: Mobile Menu + App Launcher (⋮⋮⋮) & Workspace Name + 4 Dynamic Core Tabs */}
+        {/* Left: Mobile Menu + Corporate Portal Identity + App Launcher & 4 Dynamic Core Tabs */}
         <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
           {uiMode !== 'operator' && (
             <button
               type="button"
               onClick={onOpenSidebar}
               aria-label="Buka Menu Navigasi"
-              className="md:hidden h-7 w-7 flex items-center justify-center rounded-md bg-surface hover:bg-elevated border border-border-subtle text-ink-primary transition active:scale-95 shrink-0"
+              className="md:hidden h-8 w-8 flex items-center justify-center rounded-lg bg-surface hover:bg-elevated border border-border-subtle text-ink-primary transition active:scale-95 shrink-0"
             >
-              <Menu className="w-3.5 h-3.5 text-accent-primary" />
+              <Menu className="w-4 h-4 text-red-700" />
             </button>
           )}
+
+          {/* Corporate Portal Identity — Supervisor/Admin Desktop (>= 1024px) */}
+          <div className="hidden lg:flex items-center gap-2.5 pr-2.5 border-r border-border-subtle shrink-0">
+            <div className="w-8 h-8 rounded-lg bg-tint-cyan ring-1 ring-tint-cyan-border flex items-center justify-center">
+              <Factory className="w-4 h-4 text-ink-cyan" />
+            </div>
+            <div className="leading-tight">
+              <p className="text-[9px] font-bold uppercase tracking-[0.16em] text-ink-cyan">
+                Production ERP Portal
+              </p>
+              <p className="text-[11px] font-bold text-ink-primary truncate max-w-[150px]">
+                {workspaceLabel}
+              </p>
+            </div>
+          </div>
 
           {/* App Launcher (⋮⋮⋮) & Factory / Workspace Name */}
           <button
@@ -185,7 +205,7 @@ export const Header: React.FC<HeaderProps> = ({
             onClick={onOpenCommandMenu}
             title="Buka Peluncur Cepat & Pencarian Global (Ctrl+K)"
             aria-label="App Launcher dan Workspace"
-            className="h-7 px-1.5 sm:px-2 rounded-md bg-surface hover:bg-elevated border border-border-subtle hover:border-accent-primary/60 flex items-center gap-1.5 transition active:scale-95 shrink-0 max-w-[165px] sm:max-w-[200px]"
+            className="h-8 px-1.5 sm:px-2 rounded-lg bg-surface hover:bg-elevated border border-border-subtle hover:border-red-600/60 flex items-center gap-1.5 transition active:scale-95 shrink-0 max-w-[165px] sm:max-w-[200px] lg:hidden"
           >
             {/* 3x3 Dot Grid (⋮⋮⋮) */}
             <svg
@@ -240,6 +260,17 @@ export const Header: React.FC<HeaderProps> = ({
               ))}
             </nav>
           )}
+
+          {/* Feature Flag Active Badge: Stock Ledger */}
+          {USE_STOCK_LEDGER && (
+            <span
+              className="hidden xl:inline-flex h-7 items-center gap-1.5 px-2 rounded-md bg-tint-cyan border border-tint-cyan-border text-ink-cyan text-[10px] font-mono font-bold shrink-0"
+              title="VITE_USE_STOCK_LEDGER aktif — mutasi stok memakai Stock Ledger FIFO"
+            >
+              <Database className="w-3 h-3 shrink-0" />
+              <span>Stock Ledger</span>
+            </span>
+          )}
         </div>
 
         {/* Right: Quick Search Pill + Shift Badge + PDF + Theme + Cloud/IoT + Profile/Role */}
@@ -259,8 +290,8 @@ export const Header: React.FC<HeaderProps> = ({
               }
               className={`h-7 px-2 sm:px-2.5 rounded-md border text-[11px] font-bold flex items-center gap-1.5 transition active:scale-95 whitespace-nowrap shrink-0 ${
                 uiMode === 'operator'
-                  ? 'bg-cyan-600 hover:bg-cyan-500 border-cyan-500 text-white shadow-xs'
-                  : 'bg-surface hover:bg-elevated border-border-subtle hover:border-cyan-500/60 text-ink-primary'
+                  ? 'bg-red-700 hover:bg-red-800 border-red-700 text-white shadow-xs'
+                  : 'bg-surface hover:bg-elevated border-border-subtle hover:border-red-600/60 text-ink-primary'
               }`}
             >
               {uiMode === 'operator' ? (
@@ -418,14 +449,14 @@ export const Header: React.FC<HeaderProps> = ({
               isCloudQuotaExceeded || !isTempNormal || !isNetworkOnline
                 ? 'bg-tint-amber border-tint-amber-border text-ink-amber'
                 : isSyncingCloud || isOfflineFlushing
-                ? 'bg-tint-cyan border-tint-cyan-border text-ink-cyan'
+                ? 'bg-elevated border-border-subtle text-ink-secondary'
                 : 'bg-surface hover:bg-elevated border-border-subtle text-ink-primary'
             }`}
           >
             {isCloudQuotaExceeded || !isNetworkOnline ? (
               <CloudOff className="w-3.5 h-3.5 text-ink-amber shrink-0" />
             ) : isSyncingCloud || isOfflineFlushing ? (
-              <Loader2 className="w-3.5 h-3.5 text-ink-cyan animate-spin shrink-0" />
+              <Loader2 className="w-3.5 h-3.5 text-ink-secondary animate-spin shrink-0" />
             ) : isCloudConnected ? (
               <Cloud className="w-3.5 h-3.5 text-ink-emerald shrink-0" />
             ) : (
@@ -436,8 +467,32 @@ export const Header: React.FC<HeaderProps> = ({
             </span>
           </button>
 
+          {/* User Management — ADMIN / SUPERVISOR only */}
+          {onOpenUserManagement &&
+            (isAdmin ||
+              effectiveRole.role === 'SUPERVISOR' ||
+              effectiveRole.role === 'UNIT_HEAD') && (
+              <button
+                type="button"
+                onClick={onOpenUserManagement}
+                title="Buka Manajemen User (Operator, Management & Hak Akses)"
+                className="hidden md:flex h-7 px-2 rounded-md bg-surface hover:bg-elevated border border-border-subtle hover:border-red-600/60 text-ink-secondary hover:text-red-700 items-center gap-1.5 text-[11px] font-semibold transition active:scale-95 shrink-0"
+              >
+                <Users className="w-3.5 h-3.5 text-red-700 shrink-0" />
+                <span className="hidden 2xl:inline">Manajemen User</span>
+              </button>
+            )}
+
           {/* Profile / Role Menu + Quick Logout */}
           <div className="h-7 flex items-center gap-0.5 bg-surface px-1 rounded-md border border-border-subtle shrink-0">
+            <div className="hidden xl:flex flex-col items-end justify-center leading-none px-1.5 max-w-[135px]">
+              <span className="text-[10px] font-bold text-ink-primary truncate w-full text-right">
+                {state.currentSession?.name || 'Pengguna'}
+              </span>
+              <span className="text-[9px] font-mono text-ink-secondary truncate w-full text-right mt-0.5">
+                {effectiveRole.role.replace(/_/g, ' ')}
+              </span>
+            </div>
             <button
               type="button"
               onClick={onOpenRoleSwitcher}

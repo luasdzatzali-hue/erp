@@ -206,8 +206,8 @@ export const TankMonitoringView: React.FC<TankMonitoringViewProps> = ({
   return (
     <div className="max-w-[1440px] mx-auto space-y-5 pb-12">
       {/* Title & Executive Bar */}
-      <div className="bg-surface border border-border-subtle p-4 sm:p-5 rounded-xl flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
+      <div className="bg-surface border border-border-subtle p-4 sm:p-5 rounded-xl flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2 text-brand text-[11px] font-mono font-semibold uppercase tracking-wider mb-1">
             <span>Process Tank Telemetry</span>
             <span className="text-slate-600">·</span>
@@ -229,7 +229,7 @@ export const TankMonitoringView: React.FC<TankMonitoringViewProps> = ({
                 setInitialTransferSourceId(undefined);
                 setIsTransferModalOpen(true);
               }}
-              className="flex items-center gap-1.5 px-3.5 py-2 bg-cyan-600 hover:bg-cyan-500 text-white rounded-lg text-xs font-bold transition whitespace-nowrap shrink-0 active:scale-95"
+              className="flex items-center gap-1.5 px-3.5 py-2 bg-red-700 hover:bg-red-800 text-white rounded-lg text-xs font-bold transition whitespace-nowrap shrink-0 active:scale-95"
               title="Transfer Antar-Tangki (Holding Tank ➔ Storage Tank atau sebaliknya)"
             >
               <ArrowRightLeft className="w-3.5 h-3.5" />
@@ -250,7 +250,7 @@ export const TankMonitoringView: React.FC<TankMonitoringViewProps> = ({
             <button
               type="button"
               onClick={() => onSwitchTab('dashboard')}
-              className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-bold transition whitespace-nowrap shrink-0 active:scale-95"
+              className="flex items-center gap-1.5 px-3.5 py-2 bg-red-700 hover:bg-red-800 text-white rounded-lg text-xs font-bold transition whitespace-nowrap shrink-0 active:scale-95"
             >
               <span>Lanjut Tahap 07: Manufacturing</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -260,7 +260,7 @@ export const TankMonitoringView: React.FC<TankMonitoringViewProps> = ({
           {isAdmin && onSwitchTab && (
             <button
               onClick={() => onSwitchTab('master')}
-              className="flex items-center gap-1.5 px-3 py-2 bg-cyan-500/10 hover:bg-cyan-500/20 text-brand border border-cyan-500/30 rounded-lg text-xs font-semibold transition whitespace-nowrap shrink-0"
+              className="flex items-center gap-1.5 px-3 py-2 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded-lg text-xs font-semibold transition whitespace-nowrap shrink-0"
             >
               <Sliders className="w-3.5 h-3.5" />
               <span>Kelola Master</span>
@@ -271,9 +271,9 @@ export const TankMonitoringView: React.FC<TankMonitoringViewProps> = ({
 
       {/* Odoo MES Management Read-Only Banner */}
       {isManagement && (
-        <div className="bg-tint-indigo border border-indigo-500/40 p-3 sm:p-4 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+        <div className="bg-red-50 border border-red-200 p-3 sm:p-4 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-lg bg-indigo-500/20 text-ink-indigo border border-indigo-500/30 flex items-center justify-center shrink-0">
+            <div className="w-8 h-8 rounded-lg bg-red-50 text-red-700 border border-red-200 flex items-center justify-center shrink-0">
               <Eye className="w-4 h-4" />
             </div>
             <div>
@@ -285,7 +285,7 @@ export const TankMonitoringView: React.FC<TankMonitoringViewProps> = ({
               </p>
             </div>
           </div>
-          <span className="self-start sm:self-center px-2.5 py-1 rounded bg-indigo-500/20 text-ink-indigo text-[10px] font-bold border border-indigo-500/40 font-mono whitespace-nowrap">
+          <span className="self-start sm:self-center px-2.5 py-1 rounded bg-red-50 text-red-700 text-[10px] font-bold border border-red-200 font-mono whitespace-nowrap">
             READ-ONLY
           </span>
         </div>
@@ -419,7 +419,7 @@ export const TankMonitoringView: React.FC<TankMonitoringViewProps> = ({
             <button
               type="button"
               onClick={() => onSwitchTab('dashboard')}
-              className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition active:scale-95"
+              className="px-3.5 py-2 bg-red-700 hover:bg-red-800 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition active:scale-95"
             >
               <span>Lanjut Tahap 07: Manufacturing</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -436,7 +436,7 @@ export const TankMonitoringView: React.FC<TankMonitoringViewProps> = ({
             onClick={() => setTankTypeFilter('ALL')}
             className={`px-3 py-1.5 rounded-lg text-xs font-bold transition whitespace-nowrap shrink-0 ${
               tankTypeFilter === 'ALL'
-                ? 'bg-cyan-600 text-white'
+                ? 'bg-red-700 text-white'
                 : 'text-ink-secondary bg-surface-header hover:bg-elevated border border-border-subtle'
             }`}
           >
@@ -446,7 +446,7 @@ export const TankMonitoringView: React.FC<TankMonitoringViewProps> = ({
             onClick={() => setTankTypeFilter('STORAGE_TANK')}
             className={`px-3 py-1.5 rounded-lg text-xs font-bold transition whitespace-nowrap shrink-0 ${
               tankTypeFilter === 'STORAGE_TANK'
-                ? 'bg-indigo-600 text-white'
+                ? 'bg-red-700 text-white'
                 : 'text-ink-secondary bg-surface-header hover:bg-elevated border border-border-subtle'
             }`}
           >
@@ -482,7 +482,7 @@ export const TankMonitoringView: React.FC<TankMonitoringViewProps> = ({
               onClick={() => setViewMode('SCADA')}
               className={`px-2.5 py-1 rounded-md text-[11px] font-bold flex items-center gap-1.5 transition ${
                 viewMode === 'SCADA'
-                  ? 'bg-cyan-600 text-white shadow-xs'
+                  ? 'bg-red-700 text-white shadow-xs'
                   : 'text-ink-secondary hover:text-ink-primary'
               }`}
             >
@@ -494,7 +494,7 @@ export const TankMonitoringView: React.FC<TankMonitoringViewProps> = ({
               onClick={() => setViewMode('GRID')}
               className={`px-2.5 py-1 rounded-md text-[11px] font-bold flex items-center gap-1.5 transition ${
                 viewMode === 'GRID'
-                  ? 'bg-cyan-600 text-white shadow-xs'
+                  ? 'bg-red-700 text-white shadow-xs'
                   : 'text-ink-secondary hover:text-ink-primary'
               }`}
             >
@@ -553,7 +553,7 @@ export const TankMonitoringView: React.FC<TankMonitoringViewProps> = ({
           return (
             <div
               key={tank.id}
-              className={`bg-surface border rounded-xl p-4 sm:p-5 transition hover:border-cyan-500/40 flex flex-col justify-between ${
+              className={`bg-surface border rounded-xl p-4 sm:p-5 transition hover:border-red-600/40 flex flex-col justify-between ${
                 isLow ? 'border-rose-500/60' : 'border-border-subtle'
               }`}
             >
@@ -562,7 +562,7 @@ export const TankMonitoringView: React.FC<TankMonitoringViewProps> = ({
                 <div className="flex items-start justify-between gap-2 mb-2">
                   <div>
                     <div className="flex items-center gap-2">
-                      <span className="font-mono text-sm font-extrabold text-brand bg-tint-cyan px-2.5 py-0.5 rounded border border-cyan-500/30">
+                      <span className="font-mono text-sm font-extrabold text-brand bg-red-50 px-2.5 py-0.5 rounded border border-red-200">
                         {tank.code}
                       </span>
                       <span
@@ -706,7 +706,7 @@ export const TankMonitoringView: React.FC<TankMonitoringViewProps> = ({
                     onClick={() => handleToggleAgitator(tank)}
                     className={`flex items-center justify-between p-2 rounded-lg border transition ${
                       tank.agitatorStatus === 'ON'
-                        ? 'bg-tint-cyan border-cyan-500/40 text-brand font-bold'
+                        ? 'bg-red-50 border-red-200 text-red-700 font-bold'
                         : 'bg-canvas border-border-subtle text-ink-secondary font-medium'
                     }`}
                     title="Klik untuk mengubah status agitator (ON/OFF)"
@@ -725,7 +725,7 @@ export const TankMonitoringView: React.FC<TankMonitoringViewProps> = ({
 
                 {/* Carton Production Capability for running SKU */}
                 {estimatedCartons !== null && targetSkuForEstimate && (
-                  <div className="mt-3 p-2.5 rounded-lg bg-canvas border border-cyan-500/20 text-xs flex items-center justify-between">
+                  <div className="mt-3 p-2.5 rounded-lg bg-canvas border border-red-200 text-xs flex items-center justify-between">
                     <span className="text-ink-secondary text-[11px] font-medium truncate mr-2">
                       Estimasi Lini [{targetSkuForEstimate.code || targetSkuForEstimate.name}]:
                     </span>
@@ -746,7 +746,7 @@ export const TankMonitoringView: React.FC<TankMonitoringViewProps> = ({
                           setActiveRefillTank(tank);
                           setRefillAmount(wip ? wip.batchWeightKg.toString() : '100');
                         }}
-                        className="px-2.5 py-1.5 bg-cyan-500/10 hover:bg-cyan-500/20 text-brand border border-cyan-500/30 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition active:scale-95"
+                        className="px-2.5 py-1.5 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition active:scale-95"
                       >
                         <ArrowUpCircle className="w-3.5 h-3.5 text-brand" />
                         <span>+ Isi Batch WIP</span>
@@ -779,7 +779,7 @@ export const TankMonitoringView: React.FC<TankMonitoringViewProps> = ({
                     }}
                     className={`w-full py-1.5 rounded-lg text-[11px] font-bold border transition flex items-center justify-center gap-1.5 active:scale-95 ${
                       tank.type === 'HOLDING_TANK'
-                        ? 'bg-indigo-500/15 hover:bg-indigo-500/25 text-ink-indigo border-indigo-500/30'
+                        ? 'bg-red-50 hover:bg-red-100 text-red-700 border-red-200'
                         : 'bg-amber-500/15 hover:bg-amber-500/25 text-ink-amber border-amber-500/30'
                     }`}
                     title={
@@ -980,7 +980,7 @@ export const TankMonitoringView: React.FC<TankMonitoringViewProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 py-2 bg-cyan-600 hover:bg-cyan-500 text-white rounded-xl font-bold transition shadow-lg shadow-cyan-600/30"
+                  className="flex-1 py-2 bg-red-700 hover:bg-red-800 text-white rounded-xl font-bold transition shadow-lg shadow-red-700/30"
                 >
                   Konfirmasi Transfer Masuk
                 </button>

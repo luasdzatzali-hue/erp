@@ -714,7 +714,7 @@ export const ProductionTargetPanel: React.FC<ProductionTargetPanelProps> = ({
   }, [state, metricLineObj, todayDateString, currentLiveShift.shift, now]);
 
   return (
-    <div className="bg-surface border border-border-subtle rounded-2xl p-4 sm:p-5 space-y-5 shadow-xl no-print">
+    <div className="bg-surface border border-border-subtle/80 rounded-2xl p-4 sm:p-5 space-y-5 shadow-sm no-print">
       {/* 1. COCKPIT HEADER: Kalender, Jam Aktual, Shift Produk & Line Produksi */}
       <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 border-b border-border-subtle pb-4">
         <div className="space-y-1.5">
@@ -723,7 +723,7 @@ export const ProductionTargetPanel: React.FC<ProductionTargetPanelProps> = ({
               <Factory className="w-5 h-5 text-brand shrink-0" />
               <span>Kontrol Produksi SKU Per Line</span>
             </h2>
-            <span className="text-[11px] font-mono font-semibold text-brand bg-cyan-500/10 border border-cyan-500/30 px-2 py-0.5 rounded-lg">
+            <span className="text-[11px] font-mono font-semibold text-red-700 bg-red-50 border border-red-200 px-2 py-0.5 rounded-lg">
               {runningRuns.length} / {productionLines.length} Line Aktif · {standbyLines.length} Standby
             </span>
             <span
@@ -888,7 +888,7 @@ export const ProductionTargetPanel: React.FC<ProductionTargetPanelProps> = ({
                       isBusy
                         ? 'bg-surface border-emerald-500/30 opacity-75 cursor-not-allowed'
                         : isSelected
-                        ? 'bg-cyan-500/15 border-cyan-400 shadow-sm'
+                        ? 'bg-red-50 border-red-400 shadow-sm'
                         : 'bg-surface border-border-subtle hover:border-border-strong'
                     }`}
                   >
@@ -897,7 +897,7 @@ export const ProductionTargetPanel: React.FC<ProductionTargetPanelProps> = ({
                       {isBusy ? (
                         <Lock className="w-3.5 h-3.5 text-ink-emerald shrink-0" />
                       ) : isSelected ? (
-                        <span className="w-4 h-4 rounded bg-cyan-500 text-slate-950 flex items-center justify-center shrink-0">
+                        <span className="w-4 h-4 rounded bg-red-700 text-white flex items-center justify-center shrink-0">
                           <Check className="w-3 h-3 stroke-[3]" />
                         </span>
                       ) : (
@@ -1113,7 +1113,7 @@ export const ProductionTargetPanel: React.FC<ProductionTargetPanelProps> = ({
               <button
                 type="button"
                 onClick={onTriggerShiftHandover}
-                className="px-3 py-1.5 bg-indigo-600/20 hover:bg-indigo-600/30 text-ink-indigo border border-indigo-500/40 rounded-xl text-xs font-semibold flex items-center space-x-1.5 transition active:scale-95"
+                className="px-3 py-1.5 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded-xl text-xs font-semibold flex items-center space-x-1.5 transition active:scale-95"
                 title="Hentikan run shift saat ini & lanjutkan otomatis ke shift berikutnya"
               >
                 <ArrowRightLeft className="w-3.5 h-3.5" />
@@ -1504,7 +1504,7 @@ export const ProductionTargetPanel: React.FC<ProductionTargetPanelProps> = ({
                         onClick={() => handleToggleLineSelection(line.id)}
                         className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition flex items-center space-x-1.5 ${
                           selectedLineIds.includes(line.id)
-                            ? 'bg-cyan-600 text-white'
+                            ? 'bg-red-700 text-white'
                             : 'bg-elevated hover:bg-accent text-ink-primary border border-border-strong'
                         }`}
                       >
@@ -1568,7 +1568,7 @@ export const ProductionTargetPanel: React.FC<ProductionTargetPanelProps> = ({
                         <span>1 SKU Aktif · Shift {run.shift || currentLiveShift.shift}</span>
                       </span>
                       {run.carriedOverFromShift && (
-                        <span className="text-[10px] font-mono font-semibold text-ink-indigo bg-indigo-500/15 border border-indigo-500/30 px-1.5 py-0.5 rounded">
+                        <span className="text-[10px] font-mono font-semibold text-red-700 bg-red-50 border border-red-200 px-1.5 py-0.5 rounded">
                           Lanjutan Shift {run.carriedOverFromShift} ({(run.previousShiftCartons || 0).toLocaleString()} ktn)
                         </span>
                       )}
@@ -1600,7 +1600,7 @@ export const ProductionTargetPanel: React.FC<ProductionTargetPanelProps> = ({
                           onClick={() => onSetRunSpeedMultiplier && onSetRunSpeedMultiplier(mult, run.id || line.id)}
                           className={`px-2 py-1 rounded text-[10px] font-mono font-bold transition ${
                             speedMult === mult
-                              ? 'bg-cyan-600 text-white'
+                              ? 'bg-red-700 text-white'
                               : 'text-ink-secondary hover:text-ink-primary'
                           }`}
                         >
@@ -1799,7 +1799,7 @@ export const ProductionTargetPanel: React.FC<ProductionTargetPanelProps> = ({
                       />
                       <button
                         type="submit"
-                        className="px-2.5 py-1 bg-cyan-600 hover:bg-cyan-500 text-white rounded-lg text-[10px] font-bold transition"
+                        className="px-2.5 py-1 bg-red-700 hover:bg-red-800 text-white rounded-lg text-[10px] font-bold transition"
                       >
                         +Ktn
                       </button>
@@ -1930,7 +1930,7 @@ export const ProductionTargetPanel: React.FC<ProductionTargetPanelProps> = ({
             onClick={() => setMetricScope('ALL')}
             className={`px-3 py-1 rounded-lg text-xs font-semibold transition whitespace-nowrap ${
               metricScope === 'ALL'
-                ? 'bg-cyan-600 text-white'
+                ? 'bg-red-700 text-white'
                 : 'bg-elevated text-ink-secondary hover:text-ink-primary'
             }`}
           >
@@ -1943,7 +1943,7 @@ export const ProductionTargetPanel: React.FC<ProductionTargetPanelProps> = ({
               onClick={() => setMetricScope(line.id)}
               className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition whitespace-nowrap ${
                 metricScope === line.id
-                  ? 'bg-cyan-600 text-white'
+                  ? 'bg-red-700 text-white'
                   : 'bg-elevated text-ink-secondary hover:text-ink-primary'
               }`}
             >
@@ -1983,7 +1983,7 @@ export const ProductionTargetPanel: React.FC<ProductionTargetPanelProps> = ({
 
             <div className="w-full bg-elevated h-2 rounded-full overflow-hidden">
               <div
-                className="bg-cyan-500 h-full rounded-full transition-all duration-500"
+                className="bg-red-600 h-full rounded-full transition-all duration-500"
                 style={{ width: `${overallProgressPercent}%` }}
               />
             </div>
@@ -2026,13 +2026,13 @@ export const ProductionTargetPanel: React.FC<ProductionTargetPanelProps> = ({
                     key={sNum}
                     className={`p-2 rounded-xl text-xs flex items-center justify-between border ${
                       isCurrent
-                        ? 'bg-surface border-cyan-500/40'
+                        ? 'bg-surface border-red-600/40'
                         : 'bg-surface border-border-subtle'
                     }`}
                   >
                     <div className="flex items-center space-x-2">
                       <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                        isCurrent ? 'bg-cyan-600 text-white' : 'bg-elevated text-ink-secondary'
+                        isCurrent ? 'bg-red-700 text-white' : 'bg-elevated text-ink-secondary'
                       }`}>
                         {sInfo.shortLabel}
                       </span>

@@ -358,7 +358,7 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
   ) => {
     if (!detail) return null;
     return (
-      <div className="max-w-2xl mx-auto w-full bg-tint-rose border border-rose-500/50 rounded-2xl p-3.5 text-xs text-rose-100 space-y-2.5 shadow-lg">
+      <div className="max-w-2xl mx-auto w-full bg-red-50 border border-red-200 rounded-2xl p-3.5 text-xs text-red-700 space-y-2.5 shadow-sm">
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-start space-x-2">
             <AlertCircle className="w-4 h-4 text-ink-rose shrink-0 mt-0.5" />
@@ -367,14 +367,14 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
                 Autentikasi Google Memerlukan Tindakan
                 {detail.code ? ` (${detail.code})` : ''}
               </div>
-              <p className="text-[11px] text-rose-100/90 leading-relaxed">{detail.message}</p>
+              <p className="text-[11px] text-red-600 leading-relaxed">{detail.message}</p>
             </div>
           </div>
           {onDismiss && (
             <button
               type="button"
               onClick={onDismiss}
-              className="p-1 rounded-lg text-ink-rose hover:text-ink-primary hover:bg-tint-rose transition shrink-0"
+              className="p-1 rounded-lg text-ink-rose hover:text-slate-900 hover:bg-tint-rose transition shrink-0"
               title="Tutup pesan"
             >
               <X className="w-3.5 h-3.5" />
@@ -383,17 +383,17 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
         </div>
 
         {detail.domain && (
-          <div className="bg-canvas border border-rose-500/30 rounded-xl p-2.5 flex flex-wrap items-center justify-between gap-2">
+          <div className="bg-white border border-red-200 rounded-xl p-2.5 flex flex-wrap items-center justify-between gap-2">
             <div className="space-y-0.5">
-              <div className="text-[10px] text-ink-secondary uppercase font-mono">
+              <div className="text-[10px] text-slate-500 uppercase font-mono">
                 Tambahkan Domain Ini di Firebase Authorized Domains:
               </div>
-              <div className="text-xs font-mono font-bold text-ink-amber">{detail.domain}</div>
+              <div className="text-xs font-mono font-bold text-red-700">{detail.domain}</div>
             </div>
             <button
               type="button"
               onClick={() => handleCopyHostname(detail.domain!)}
-              className="px-2.5 py-1.5 rounded-lg bg-elevated hover:bg-accent text-ink-primary text-[11px] font-semibold flex items-center space-x-1 transition"
+              className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-accent text-slate-900 text-[11px] font-semibold flex items-center space-x-1 transition"
             >
               <Copy className="w-3 h-3" />
               <span>Salin Domain</span>
@@ -413,7 +413,7 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
                   handleGoogleCloudSignIn(redirectRole, { useRedirect: true });
                 }
               }}
-              className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-[11px] font-bold flex items-center space-x-1.5 transition disabled:opacity-50"
+              className="px-3 py-1.5 rounded-xl bg-red-700 hover:bg-red-800 text-white text-[11px] font-bold flex items-center space-x-1.5 transition disabled:opacity-50"
             >
               <RefreshCw className="w-3.5 h-3.5" />
               <span>Login Google via Redirect (Alternatif Tanpa Popup)</span>
@@ -476,25 +476,27 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
   const selectedMgtUser = state.registeredManagement.find(m => m.id === selectedManagementId);
 
   return (
-    <div className="min-h-screen w-full bg-canvas text-ink-primary flex flex-col justify-between p-3 sm:p-5 lg:p-6 relative selection:bg-cyan-500/30 selection:text-brand overflow-y-auto">
-      {/* Top Bar: Brand, Cloud Status, Theme Toggle & Shift Status */}
-      <header className="relative z-10 max-w-6xl w-full mx-auto flex flex-col sm:flex-row items-center justify-between pb-4 sm:pb-5 border-b border-border-subtle gap-3 shrink-0">
+    <div className="min-h-screen w-full bg-slate-50 text-slate-900 flex flex-col relative selection:bg-red-800/20 selection:text-red-800 overflow-y-auto">
+      {/* Corporate Top Bar: Portal Identity, Cloud Status, Theme Toggle & Shift Status */}
+      <header className="relative z-10 w-full bg-white border-b border-slate-200 px-3 sm:px-5 lg:px-8 py-3 shrink-0">
+        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
         <div className="flex items-center space-x-3">
-          <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-cyan-600 to-indigo-600 p-0.5 shadow-lg shadow-cyan-900/30">
-            <div className="w-full h-full bg-canvas rounded-[14px] flex items-center justify-center">
-              <PackageOpen className="w-5 h-5 text-brand" />
-            </div>
+          <div className="w-10 h-10 rounded-2xl bg-red-50 ring-1 ring-red-200 flex items-center justify-center shadow-sm">
+            <PackageOpen className="w-5 h-5 text-red-700" />
           </div>
           <div>
+            <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-red-700">
+              Production ERP Portal
+            </p>
             <div className="flex items-center space-x-2">
-              <h1 className="font-extrabold text-base sm:text-lg text-ink-primary tracking-tight">
-                ProdTrack MES
+              <h1 className="font-extrabold text-base sm:text-lg text-slate-900 tracking-tight">
+                Login MRP - ProdTracker Portal
               </h1>
-              <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-tint-cyan text-brand border border-tint-cyan-border font-bold">
-                CLOUD SYNC
+              <span className="hidden sm:inline text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200 font-bold">
+                Cloud Sync
               </span>
             </div>
-            <p className="text-xs text-ink-secondary">
+            <p className="text-xs text-slate-500">
               {cloudFactoryName || state.factoryName || 'Sistem Eksekusi Manufaktur & Manajemen Pergudangan Terintegrasi'}
             </p>
           </div>
@@ -510,7 +512,7 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
                 type="button"
                 onClick={onFirebaseSignOut}
                 title="Putuskan sesi akun Google dari perangkat ini"
-                className="text-ink-secondary hover:text-ink-rose transition p-0.5"
+                className="text-slate-500 hover:text-ink-rose transition p-0.5"
               >
                 <LogOut className="w-3.5 h-3.5" />
               </button>
@@ -527,11 +529,11 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
                   : 'Beralih ke Tema Daylight (Cerah Terang Pabrik)'
               }
               aria-label="Toggle Theme"
-              className="flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-surface border border-border-strong hover:border-border-strong text-xs font-medium text-ink-primary hover:text-ink-primary transition active:scale-95 shadow-sm"
+              className="flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-300 hover:border-slate-300 text-xs font-medium text-slate-900 hover:text-slate-900 transition active:scale-95 shadow-sm"
             >
               {theme === 'daylight' || theme === 'light' ? (
                 <>
-                  <Moon className="w-3.5 h-3.5 text-ink-indigo" />
+                  <Moon className="w-3.5 h-3.5 text-red-700" />
                   <span className="text-[11px] font-semibold">Midnight</span>
                 </>
               ) : (
@@ -543,26 +545,27 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
             </button>
           )}
 
-          <div className="flex items-center space-x-2 text-xs font-mono bg-surface border border-border-subtle px-3 py-1.5 rounded-xl shadow-inner text-ink-secondary">
+          <div className="flex items-center space-x-2 text-xs font-mono bg-white border border-slate-200 px-3 py-1.5 rounded-xl shadow-inner text-slate-500">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
             <span className="text-ink-emerald font-bold">{currentShift.name}</span>
             <span className="text-slate-600">|</span>
-            <span className="text-ink-primary font-semibold">{clockTime}</span>
+            <span className="text-slate-900 font-semibold">{clockTime}</span>
           </div>
+        </div>
         </div>
       </header>
 
       {/* Main Content */}
-      <main className="relative z-10 max-w-6xl w-full mx-auto py-4 sm:py-6 flex-1 flex flex-col justify-center">
+      <main className="relative z-10 max-w-7xl w-full mx-auto px-3 sm:px-5 lg:px-8 py-5 sm:py-8 flex-1 flex flex-col justify-center">
         {/* STATE 1: CHECKING FIRESTORE SETUP STATUS */}
         {setupStatus === 'checking' && (
-          <div className="max-w-md mx-auto w-full bg-surface border border-border-subtle rounded-3xl p-8 text-center space-y-4 shadow-2xl">
-            <div className="w-14 h-14 mx-auto rounded-2xl bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center">
-              <Loader2 className="w-7 h-7 text-brand animate-spin" />
+          <div className="max-w-md mx-auto w-full bg-white border border-slate-200 rounded-3xl p-8 text-center space-y-4 shadow-sm">
+            <div className="w-14 h-14 mx-auto rounded-2xl bg-red-50 border border-red-200 flex items-center justify-center">
+              <Loader2 className="w-7 h-7 text-red-700 animate-spin" />
             </div>
             <div className="space-y-1">
-              <h2 className="text-lg font-bold text-ink-primary">Memeriksa Database Cloud...</h2>
-              <p className="text-xs text-ink-secondary">
+              <h2 className="text-lg font-bold text-slate-900">Memeriksa Database Cloud...</h2>
+              <p className="text-xs text-slate-500">
                 Mengecek status pendaftaran Administrator pertama &amp; sinkronisasi Master BOM pabrik.
               </p>
             </div>
@@ -571,20 +574,20 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
 
         {/* STATE 2: CONNECTION ERROR */}
         {setupStatus === 'error' && (
-          <div className="max-w-md mx-auto w-full bg-surface border border-rose-500/40 rounded-3xl p-7 text-center space-y-4 shadow-2xl">
+          <div className="max-w-md mx-auto w-full bg-white border border-rose-500/40 rounded-3xl p-7 text-center space-y-4 shadow-sm">
             <div className="w-12 h-12 mx-auto rounded-2xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center text-ink-rose">
               <CloudOff className="w-6 h-6" />
             </div>
             <div className="space-y-1">
-              <h2 className="text-base font-bold text-ink-primary">Gagal Terhubung ke Cloud Database</h2>
-              <p className="text-xs text-ink-secondary">
+              <h2 className="text-base font-bold text-slate-900">Gagal Terhubung ke Cloud Database</h2>
+              <p className="text-xs text-slate-500">
                 Periksa koneksi internet Anda lalu coba periksa ulang status pendaftaran Administrator.
               </p>
             </div>
             <button
               type="button"
               onClick={onRetryCheckSetup}
-              className="w-full py-2.5 bg-cyan-600 hover:bg-cyan-500 text-white rounded-xl text-xs font-bold transition"
+              className="w-full py-2.5 bg-red-700 hover:bg-red-800 text-white rounded-xl text-xs font-bold transition"
             >
               Coba Hubungkan Ulang
             </button>
@@ -595,34 +598,34 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
         {setupStatus === 'needs_setup' && (
           <div className="max-w-2xl mx-auto w-full space-y-5">
             <div className="text-center space-y-1.5">
-              <span className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-ink-amber text-[11px] font-mono font-bold uppercase">
+              <span className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-red-50 border border-red-200 text-red-700 text-[11px] font-mono font-bold uppercase">
                 <Sparkles className="w-3.5 h-3.5" />
                 <span>First-Time Setup Wizard</span>
               </span>
-              <h2 className="text-2xl sm:text-3xl font-extrabold text-ink-primary tracking-tight">
+              <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
                 Pendaftaran Akun Administrator Pertama
               </h2>
-              <p className="text-xs sm:text-sm text-ink-secondary max-w-xl mx-auto">
+              <p className="text-xs sm:text-sm text-slate-500 max-w-xl mx-auto">
                 Website baru pertama kali dibuka dan belum memiliki Administrator terdaftar. Akun Administrator ini akan menyimpan seluruh Master BOM, lini produksi, serta hak akses Operator &amp; Manajemen secara permanen di Cloud agar dapat diakses dari perangkat dan jaringan mana saja.
               </p>
             </div>
 
             <form
               onSubmit={handleSetupWizardSubmit}
-              className="bg-surface border border-amber-500/40 rounded-3xl p-5 sm:p-7 space-y-5 shadow-2xl shadow-amber-950/20"
+              className="bg-white border border-slate-200 rounded-3xl p-5 sm:p-7 space-y-5 shadow-sm"
             >
               {/* Step 1: Google Auth Connection */}
-              <div className="bg-canvas border border-border-subtle rounded-2xl p-4 space-y-3">
+              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center space-x-2.5">
-                    <span className="w-6 h-6 rounded-full bg-amber-500 text-slate-950 font-black text-xs flex items-center justify-center shrink-0">
+                    <span className="w-6 h-6 rounded-full bg-red-700 text-white font-black text-xs flex items-center justify-center shrink-0">
                       1
                     </span>
                     <div>
-                      <h3 className="text-sm font-bold text-ink-primary">
+                      <h3 className="text-sm font-bold text-slate-900">
                         Hubungkan Akun Google Administrator Utama
                       </h3>
-                      <p className="text-[11px] text-ink-secondary">
+                      <p className="text-[11px] text-slate-500">
                         Digunakan sebagai identitas Cloud untuk login kembali dari perangkat &amp; internet mana saja.
                       </p>
                     </div>
@@ -634,7 +637,7 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
                     <div className="flex items-center space-x-3">
                       <CheckCircle2 className="w-5 h-5 text-ink-emerald shrink-0" />
                       <div>
-                        <div className="text-xs font-bold text-ink-primary">
+                        <div className="text-xs font-bold text-slate-900">
                           {setupUser.displayName || 'Administrator'}
                         </div>
                         <div className="text-[11px] font-mono text-ink-emerald">
@@ -646,7 +649,7 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
                       type="button"
                       onClick={() => handleConnectGoogleForSetup(false)}
                       disabled={isGoogleLoading}
-                      className="px-3 py-1.5 bg-elevated hover:bg-accent text-ink-primary rounded-lg text-[11px] font-semibold transition"
+                      className="px-3 py-1.5 bg-slate-100 hover:bg-accent text-slate-900 rounded-lg text-[11px] font-semibold transition"
                     >
                       Ganti Akun Google
                     </button>
@@ -657,7 +660,7 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
                       type="button"
                       onClick={() => handleConnectGoogleForSetup(false)}
                       disabled={isGoogleLoading}
-                      className="w-full py-2.5 bg-cyan-600 hover:bg-cyan-500 text-white rounded-xl text-xs font-bold flex items-center justify-center space-x-2 shadow-lg shadow-cyan-600/20 transition active:scale-95 disabled:opacity-50"
+                      className="w-full py-2.5 bg-red-700 hover:bg-red-800 text-white rounded-xl text-xs font-bold flex items-center justify-center space-x-2 shadow-lg shadow-red-700/20 transition active:scale-95 disabled:opacity-50"
                     >
                       {isGoogleLoading ? (
                         <Loader2 className="w-4 h-4 animate-spin" />
@@ -674,7 +677,7 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
                       type="button"
                       onClick={() => handleConnectGoogleForSetup(true)}
                       disabled={isGoogleLoading}
-                      className="w-full py-1.5 text-[11px] text-brand hover:text-brand underline transition disabled:opacity-50"
+                      className="w-full py-1.5 text-[11px] text-red-700 hover:text-red-700 underline transition disabled:opacity-50"
                     >
                       Popup terblokir? Hubungkan via Redirect
                     </button>
@@ -688,16 +691,16 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
               </div>
 
               {/* Step 2: Factory & Security Profile */}
-              <div className="bg-canvas border border-border-subtle rounded-2xl p-4 space-y-3.5">
+              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3.5">
                 <div className="flex items-center space-x-2.5">
-                  <span className="w-6 h-6 rounded-full bg-amber-500 text-slate-950 font-black text-xs flex items-center justify-center shrink-0">
+                  <span className="w-6 h-6 rounded-full bg-red-700 text-white font-black text-xs flex items-center justify-center shrink-0">
                     2
                   </span>
                   <div>
-                    <h3 className="text-sm font-bold text-ink-primary">
+                    <h3 className="text-sm font-bold text-slate-900">
                       Identitas Pabrik, Keamanan PIN &amp; Data Awal BOM
                     </h3>
-                    <p className="text-[11px] text-ink-secondary">
+                    <p className="text-[11px] text-slate-500">
                       Konfigurasi workspace Cloud pertama Anda.
                     </p>
                   </div>
@@ -705,8 +708,8 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                   <div>
-                    <label className="block text-ink-secondary font-medium mb-1">
-                      <Factory className="w-3.5 h-3.5 inline mr-1 text-brand" />
+                    <label className="block text-slate-500 font-medium mb-1">
+                      <Factory className="w-3.5 h-3.5 inline mr-1 text-red-700" />
                       Nama Pabrik / Perusahaan:
                     </label>
                     <input
@@ -715,13 +718,13 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
                       value={setupFactoryName}
                       onChange={e => setSetupFactoryName(e.target.value)}
                       placeholder="cth: PT ProdTrack Foods Indonesia"
-                      className="w-full bg-surface border border-border-strong rounded-xl px-3 py-2 text-ink-primary focus:outline-none focus:border-amber-500"
+                      className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:outline-none focus:border-red-600 focus:ring-2 focus:ring-red-600/20"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-ink-secondary font-medium mb-1">
-                      <Shield className="w-3.5 h-3.5 inline mr-1 text-ink-amber" />
+                    <label className="block text-slate-500 font-medium mb-1">
+                      <Shield className="w-3.5 h-3.5 inline mr-1 text-red-700" />
                       Nama Lengkap Administrator:
                     </label>
                     <input
@@ -730,13 +733,13 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
                       value={setupAdminName}
                       onChange={e => setSetupAdminName(e.target.value)}
                       placeholder="Nama Super Administrator..."
-                      className="w-full bg-surface border border-border-strong rounded-xl px-3 py-2 text-ink-primary focus:outline-none focus:border-amber-500"
+                      className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:outline-none focus:border-red-600 focus:ring-2 focus:ring-red-600/20"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-ink-secondary font-medium mb-1">
-                      <Lock className="w-3.5 h-3.5 inline mr-1 text-ink-amber" />
+                    <label className="block text-slate-500 font-medium mb-1">
+                      <Lock className="w-3.5 h-3.5 inline mr-1 text-red-700" />
                       Buat PIN / Password Administrator (Min. 8 karakter):
                     </label>
                     <div className="relative">
@@ -748,12 +751,12 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
                         value={setupPin}
                         onChange={e => setSetupPin(e.target.value)}
                         placeholder="Minimal 8 karakter unik..."
-                        className="w-full bg-surface border border-border-strong rounded-xl pl-3 pr-9 py-2 text-ink-primary font-mono tracking-widest focus:outline-none focus:border-amber-500"
+                        className="w-full bg-white border border-slate-300 rounded-xl pl-3 pr-9 py-2 text-slate-900 font-mono tracking-widest focus:outline-none focus:border-red-600 focus:ring-2 focus:ring-red-600/20"
                       />
                       <button
                         type="button"
                         onClick={() => setShowSetupPin(!showSetupPin)}
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-ink-secondary hover:text-ink-primary"
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-900"
                       >
                         {showSetupPin ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                       </button>
@@ -761,7 +764,7 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
                   </div>
 
                   <div>
-                    <label className="block text-ink-secondary font-medium mb-1">
+                    <label className="block text-slate-500 font-medium mb-1">
                       Konfirmasi PIN / Password Administrator:
                     </label>
                     <input
@@ -772,15 +775,15 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
                       value={setupPinConfirm}
                       onChange={e => setSetupPinConfirm(e.target.value)}
                       placeholder="Ulangi PIN / Password..."
-                      className="w-full bg-surface border border-border-strong rounded-xl px-3 py-2 text-ink-primary font-mono tracking-widest focus:outline-none focus:border-amber-500"
+                      className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-slate-900 font-mono tracking-widest focus:outline-none focus:border-red-600 focus:ring-2 focus:ring-red-600/20"
                     />
                   </div>
                 </div>
 
                 {/* Initial Data Choice */}
                 <div className="pt-1 space-y-2">
-                  <label className="block text-xs text-ink-secondary font-medium">
-                    <Database className="w-3.5 h-3.5 inline mr-1 text-brand" />
+                  <label className="block text-xs text-slate-500 font-medium">
+                    <Database className="w-3.5 h-3.5 inline mr-1 text-red-700" />
                     Pilihan Inisialisasi Data BOM &amp; Master Awal:
                   </label>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
@@ -789,17 +792,17 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
                       onClick={() => setSetupInitMode('template')}
                       className={`p-3 rounded-xl border text-left transition ${
                         setupInitMode === 'template'
-                          ? 'bg-tint-cyan border-cyan-500 text-ink-primary ring-1 ring-cyan-500/40'
-                          : 'bg-surface border-border-subtle text-ink-secondary hover:border-border-strong'
+                          ? 'bg-red-50 border-red-600 text-slate-900 ring-1 ring-red-600/40'
+                          : 'bg-white border-slate-200 text-slate-500 hover:border-slate-300'
                       }`}
                     >
-                      <div className="font-bold text-ink-primary flex items-center justify-between">
+                      <div className="font-bold text-slate-900 flex items-center justify-between">
                         <span>Template Data Pabrik Siap Pakai</span>
                         {setupInitMode === 'template' && (
-                          <CheckCircle2 className="w-4 h-4 text-brand shrink-0" />
+                          <CheckCircle2 className="w-4 h-4 text-red-700 shrink-0" />
                         )}
                       </div>
-                      <p className="text-[11px] text-ink-secondary mt-1">
+                      <p className="text-[11px] text-slate-500 mt-1">
                         Berisi contoh Bahan Baku, WIP, SKU, Mesin, Tangki, Operator &amp; Manajemen yang dapat langsung diedit.
                       </p>
                     </button>
@@ -809,17 +812,17 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
                       onClick={() => setSetupInitMode('blank')}
                       className={`p-3 rounded-xl border text-left transition ${
                         setupInitMode === 'blank'
-                          ? 'bg-tint-amber border-amber-500 text-ink-primary ring-1 ring-amber-500/40'
-                          : 'bg-surface border-border-subtle text-ink-secondary hover:border-border-strong'
+                          ? 'bg-red-50 border-red-600 text-slate-900 ring-1 ring-red-600/40'
+                          : 'bg-white border-slate-200 text-slate-500 hover:border-slate-300'
                       }`}
                     >
-                      <div className="font-bold text-ink-primary flex items-center justify-between">
+                      <div className="font-bold text-slate-900 flex items-center justify-between">
                         <span>Mulai Bersih (Master BOM Kosong)</span>
                         {setupInitMode === 'blank' && (
-                          <CheckCircle2 className="w-4 h-4 text-ink-amber shrink-0" />
+                          <CheckCircle2 className="w-4 h-4 text-red-700 shrink-0" />
                         )}
                       </div>
-                      <p className="text-[11px] text-ink-secondary mt-1">
+                      <p className="text-[11px] text-slate-500 mt-1">
                         Mulai dari nol agar Administrator menginput sendiri seluruh BOM, Material, Operator &amp; Manajemen.
                       </p>
                     </button>
@@ -830,7 +833,7 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
               <button
                 type="submit"
                 disabled={isSubmittingSetup || !setupUser}
-                className="w-full py-3 bg-amber-600 hover:bg-amber-500 disabled:bg-elevated disabled:text-ink-muted text-white font-bold rounded-2xl text-sm shadow-xl shadow-amber-600/20 transition active:scale-95 flex items-center justify-center space-x-2"
+                className="w-full py-3 bg-red-700 hover:bg-red-800 disabled:bg-slate-100 disabled:text-slate-400 text-white font-bold rounded-2xl text-sm shadow-xl shadow-red-700/20 transition active:scale-95 flex items-center justify-center space-x-2"
               >
                 {isSubmittingSetup ? (
                   <>
@@ -853,14 +856,14 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
         {setupStatus === 'ready' && (
           <div className="space-y-5">
             {/* Top Auth Mode Tabs (Login vs Sign Up) */}
-            <div className="max-w-md mx-auto bg-surface border border-border-subtle p-1.5 rounded-2xl flex items-center shadow-lg">
+            <div className="max-w-md mx-auto bg-white border border-slate-200 p-1.5 rounded-2xl flex items-center shadow-lg">
               <button
                 type="button"
                 onClick={() => setAuthMode('login')}
                 className={`flex-1 py-2 rounded-xl text-xs font-bold transition flex items-center justify-center space-x-2 ${
                   authMode === 'login'
-                    ? 'bg-cyan-600 text-white shadow-md'
-                    : 'text-ink-secondary hover:text-ink-primary'
+                    ? 'bg-red-700 text-white shadow-md'
+                    : 'text-slate-500 hover:text-slate-900'
                 }`}
               >
                 <KeyRound className="w-3.5 h-3.5" />
@@ -872,8 +875,8 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
                 onClick={() => setAuthMode('signup')}
                 className={`flex-1 py-2 rounded-xl text-xs font-bold transition flex items-center justify-center space-x-2 ${
                   authMode === 'signup'
-                    ? 'bg-amber-600 text-white shadow-md'
-                    : 'text-ink-secondary hover:text-ink-primary'
+                    ? 'bg-red-700 text-white shadow-md'
+                    : 'text-slate-500 hover:text-slate-900'
                 }`}
               >
                 <Sparkles className="w-3.5 h-3.5" />
@@ -884,29 +887,29 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
             {authMode === 'signup' ? (
               <div className="max-w-2xl mx-auto w-full space-y-4">
                 <div className="text-center space-y-1">
-                  <h2 className="text-xl sm:text-2xl font-extrabold text-ink-primary tracking-tight">
+                  <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
                     Pendaftaran Akun Administrator &amp; Pabrik Baru
                   </h2>
-                  <p className="text-xs text-ink-secondary">
+                  <p className="text-xs text-slate-500">
                     Buat akun administrator baru dan workspace pabrik terisolasi dengan BOM mandiri.
                   </p>
                 </div>
 
                 <form
                   onSubmit={handleSetupWizardSubmit}
-                  className="bg-surface border border-amber-500/40 rounded-3xl p-5 sm:p-7 space-y-5 shadow-2xl"
+                  className="bg-white border border-slate-200 rounded-3xl p-5 sm:p-7 space-y-5 shadow-sm"
                 >
                   {/* Step 1: Google Auth Connection */}
-                  <div className="bg-canvas border border-border-subtle rounded-2xl p-4 space-y-3">
+                  <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3">
                     <div className="flex items-center space-x-2.5">
-                      <span className="w-6 h-6 rounded-full bg-amber-500 text-slate-950 font-black text-xs flex items-center justify-center shrink-0">
+                      <span className="w-6 h-6 rounded-full bg-red-700 text-white font-black text-xs flex items-center justify-center shrink-0">
                         1
                       </span>
                       <div>
-                        <h3 className="text-sm font-bold text-ink-primary">
+                        <h3 className="text-sm font-bold text-slate-900">
                           Hubungkan Akun Google untuk Pendaftaran
                         </h3>
-                        <p className="text-[11px] text-ink-secondary">
+                        <p className="text-[11px] text-slate-500">
                           Identitas akun Google untuk autentikasi aman.
                         </p>
                       </div>
@@ -917,7 +920,7 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
                         <div className="flex items-center space-x-3">
                           <CheckCircle2 className="w-5 h-5 text-ink-emerald shrink-0" />
                           <div>
-                            <div className="text-xs font-bold text-ink-primary">
+                            <div className="text-xs font-bold text-slate-900">
                               {setupUser.displayName || 'Administrator'}
                             </div>
                             <div className="text-[11px] font-mono text-ink-emerald">
@@ -929,7 +932,7 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
                           type="button"
                           onClick={() => handleConnectGoogleForSetup(false)}
                           disabled={isGoogleLoading}
-                          className="px-3 py-1.5 bg-elevated hover:bg-accent text-ink-primary rounded-lg text-[11px] font-semibold transition"
+                          className="px-3 py-1.5 bg-slate-100 hover:bg-accent text-slate-900 rounded-lg text-[11px] font-semibold transition"
                         >
                           Ganti Akun Google
                         </button>
@@ -940,7 +943,7 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
                           type="button"
                           onClick={() => handleConnectGoogleForSetup(false)}
                           disabled={isGoogleLoading}
-                          className="w-full py-2.5 bg-cyan-600 hover:bg-cyan-500 text-white rounded-xl text-xs font-bold flex items-center justify-center space-x-2 shadow-lg transition active:scale-95 disabled:opacity-50"
+                          className="w-full py-2.5 bg-red-700 hover:bg-red-800 text-white rounded-xl text-xs font-bold flex items-center justify-center space-x-2 shadow-lg transition active:scale-95 disabled:opacity-50"
                         >
                           {isGoogleLoading ? (
                             <Loader2 className="w-4 h-4 animate-spin" />
@@ -953,7 +956,7 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
                           type="button"
                           onClick={() => handleConnectGoogleForSetup(true)}
                           disabled={isGoogleLoading}
-                          className="w-full py-1.5 text-[11px] text-brand hover:text-brand underline transition disabled:opacity-50"
+                          className="w-full py-1.5 text-[11px] text-red-700 hover:text-red-700 underline transition disabled:opacity-50"
                         >
                           Popup terblokir? Hubungkan via Redirect
                         </button>
@@ -964,16 +967,16 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
                   </div>
 
                   {/* Step 2: Factory & Security Profile */}
-                  <div className="bg-canvas border border-border-subtle rounded-2xl p-4 space-y-3.5">
+                  <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3.5">
                     <div className="flex items-center space-x-2.5">
-                      <span className="w-6 h-6 rounded-full bg-amber-500 text-slate-950 font-black text-xs flex items-center justify-center shrink-0">
+                      <span className="w-6 h-6 rounded-full bg-red-700 text-white font-black text-xs flex items-center justify-center shrink-0">
                         2
                       </span>
                       <div>
-                        <h3 className="text-sm font-bold text-ink-primary">
+                        <h3 className="text-sm font-bold text-slate-900">
                           Identitas Pabrik, PIN Keamanan &amp; Pilihan BOM Awal
                         </h3>
-                        <p className="text-[11px] text-ink-secondary">
+                        <p className="text-[11px] text-slate-500">
                           Data BOM, Operator, dan Management terisolasi khusus untuk akun pabrik Anda.
                         </p>
                       </div>
@@ -981,7 +984,7 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                       <div>
-                        <label className="block text-ink-secondary font-medium mb-1">Nama Pabrik / Perusahaan:</label>
+                        <label className="block text-slate-500 font-medium mb-1">Nama Pabrik / Perusahaan:</label>
                         <input
                           type="text"
                           required
@@ -989,11 +992,11 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
                           value={setupFactoryName}
                           onChange={e => setSetupFactoryName(e.target.value)}
                           placeholder="cth: PT Manufaktur Baru Nusantara"
-                          className="w-full bg-surface border border-border-strong rounded-xl px-3 py-2 text-ink-primary focus:outline-none focus:border-amber-500"
+                          className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:outline-none focus:border-red-600 focus:ring-2 focus:ring-red-600/20"
                         />
                       </div>
                       <div>
-                        <label className="block text-ink-secondary font-medium mb-1">Nama Administrator:</label>
+                        <label className="block text-slate-500 font-medium mb-1">Nama Administrator:</label>
                         <input
                           type="text"
                           required
@@ -1001,11 +1004,11 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
                           value={setupAdminName}
                           onChange={e => setSetupAdminName(e.target.value)}
                           placeholder="Nama lengkap..."
-                          className="w-full bg-surface border border-border-strong rounded-xl px-3 py-2 text-ink-primary focus:outline-none focus:border-amber-500"
+                          className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:outline-none focus:border-red-600 focus:ring-2 focus:ring-red-600/20"
                         />
                       </div>
                       <div>
-                        <label className="block text-ink-secondary font-medium mb-1">PIN / Password (Min. 8 Karakter):</label>
+                        <label className="block text-slate-500 font-medium mb-1">PIN / Password (Min. 8 Karakter):</label>
                         <div className="relative">
                           <input
                             type={showSetupPin ? 'text' : 'password'}
@@ -1015,19 +1018,19 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
                             value={setupPin}
                             onChange={e => setSetupPin(e.target.value)}
                             placeholder="Min. 8 karakter unik..."
-                            className="w-full bg-surface border border-border-strong rounded-xl pl-3 pr-9 py-2 text-ink-primary font-mono focus:outline-none focus:border-amber-500"
+                            className="w-full bg-white border border-slate-300 rounded-xl pl-3 pr-9 py-2 text-slate-900 font-mono focus:outline-none focus:border-red-600 focus:ring-2 focus:ring-red-600/20"
                           />
                           <button
                             type="button"
                             onClick={() => setShowSetupPin(!showSetupPin)}
-                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-ink-secondary hover:text-ink-primary"
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-900"
                           >
                             {showSetupPin ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                           </button>
                         </div>
                       </div>
                       <div>
-                        <label className="block text-ink-secondary font-medium mb-1">Konfirmasi PIN / Password:</label>
+                        <label className="block text-slate-500 font-medium mb-1">Konfirmasi PIN / Password:</label>
                         <input
                           type={showSetupPin ? 'text' : 'password'}
                           required
@@ -1036,15 +1039,15 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
                           value={setupPinConfirm}
                           onChange={e => setSetupPinConfirm(e.target.value)}
                           placeholder="Ulangi PIN / Password..."
-                          className="w-full bg-surface border border-border-strong rounded-xl px-3 py-2 text-ink-primary font-mono focus:outline-none focus:border-amber-500"
+                          className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-slate-900 font-mono focus:outline-none focus:border-red-600 focus:ring-2 focus:ring-red-600/20"
                         />
                       </div>
                     </div>
 
                     {/* Initial Data Choice for isolated tenant */}
                     <div className="pt-1 space-y-2">
-                      <label className="block text-xs text-ink-secondary font-medium">
-                        <Database className="w-3.5 h-3.5 inline mr-1 text-brand" />
+                      <label className="block text-xs text-slate-500 font-medium">
+                        <Database className="w-3.5 h-3.5 inline mr-1 text-red-700" />
                         Pilihan Inisialisasi Data BOM &amp; Master Awal:
                       </label>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
@@ -1053,17 +1056,17 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
                           onClick={() => setSetupInitMode('template')}
                           className={`p-3 rounded-xl border text-left transition ${
                             setupInitMode === 'template'
-                              ? 'bg-tint-cyan border-cyan-500 text-ink-primary ring-1 ring-cyan-500/40'
-                              : 'bg-surface border-border-subtle text-ink-secondary hover:border-border-strong'
+                              ? 'bg-red-50 border-red-600 text-slate-900 ring-1 ring-red-600/40'
+                              : 'bg-white border-slate-200 text-slate-500 hover:border-slate-300'
                           }`}
                         >
-                          <div className="font-bold text-ink-primary flex items-center justify-between">
+                          <div className="font-bold text-slate-900 flex items-center justify-between">
                             <span>Template Data Pabrik Siap Pakai</span>
                             {setupInitMode === 'template' && (
-                              <CheckCircle2 className="w-4 h-4 text-brand shrink-0" />
+                              <CheckCircle2 className="w-4 h-4 text-red-700 shrink-0" />
                             )}
                           </div>
-                          <p className="text-[11px] text-ink-secondary mt-1">
+                          <p className="text-[11px] text-slate-500 mt-1">
                             Berisi contoh Bahan Baku, WIP, SKU, Mesin, Tangki yang dapat disesuaikan.
                           </p>
                         </button>
@@ -1073,17 +1076,17 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
                           onClick={() => setSetupInitMode('blank')}
                           className={`p-3 rounded-xl border text-left transition ${
                             setupInitMode === 'blank'
-                              ? 'bg-tint-amber border-amber-500 text-ink-primary ring-1 ring-amber-500/40'
-                              : 'bg-surface border-border-subtle text-ink-secondary hover:border-border-strong'
+                              ? 'bg-red-50 border-red-600 text-slate-900 ring-1 ring-red-600/40'
+                              : 'bg-white border-slate-200 text-slate-500 hover:border-slate-300'
                           }`}
                         >
-                          <div className="font-bold text-ink-primary flex items-center justify-between">
+                          <div className="font-bold text-slate-900 flex items-center justify-between">
                             <span>Mulai Bersih (Master BOM Kosong)</span>
                             {setupInitMode === 'blank' && (
-                              <CheckCircle2 className="w-4 h-4 text-ink-amber shrink-0" />
+                              <CheckCircle2 className="w-4 h-4 text-red-700 shrink-0" />
                             )}
                           </div>
-                          <p className="text-[11px] text-ink-secondary mt-1">
+                          <p className="text-[11px] text-slate-500 mt-1">
                             Mulai dari nol agar Anda menginput sendiri BOM, Operator &amp; Management.
                           </p>
                         </button>
@@ -1094,7 +1097,7 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
                   <button
                     type="submit"
                     disabled={isSubmittingSetup || !setupUser}
-                    className="w-full py-3 bg-amber-600 hover:bg-amber-500 disabled:bg-elevated disabled:text-ink-muted text-white font-bold rounded-2xl text-sm shadow-xl transition active:scale-95 flex items-center justify-center space-x-2"
+                    className="w-full py-3 bg-red-700 hover:bg-red-800 disabled:bg-slate-100 disabled:text-slate-400 text-white font-bold rounded-2xl text-sm shadow-xl transition active:scale-95 flex items-center justify-center space-x-2"
                   >
                     {isSubmittingSetup ? (
                       <>
@@ -1114,7 +1117,7 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setAuthMode('login')}
-                      className="text-xs text-brand hover:text-brand underline font-medium"
+                      className="text-xs text-red-700 hover:text-red-700 underline font-medium"
                     >
                       Sudah punya akun? Masuk ke sistem (Login)
                     </button>
@@ -1134,10 +1137,10 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
                         : 'Pilih Peran & Masuk dengan Akun Google Anda (Atau Daftar Akun Baru)'}
                     </span>
                   </div>
-                  <h2 className="text-xl sm:text-2xl lg:text-3xl font-extrabold text-ink-primary tracking-tight">
+                  <h2 className="text-xl sm:text-2xl lg:text-3xl font-extrabold text-slate-900 tracking-tight">
                     Pilih Jenis Pengguna untuk Masuk
                   </h2>
-                  <p className="text-xs sm:text-sm text-ink-secondary">
+                  <p className="text-xs sm:text-sm text-slate-500">
                     Seluruh Master BOM, Resep, Line Produksi, serta hak akses Operator &amp; Manajemen tersinkronisasi aman di Cloud.
                   </p>
                 </div>
@@ -1157,26 +1160,26 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
                 }}
                 className={`cursor-pointer rounded-2xl p-5 border transition-all flex flex-col justify-between relative overflow-hidden ${
                   selectedRole === 'ADMINISTRATOR'
-                    ? 'bg-surface border-amber-500/60 shadow-xl shadow-amber-950/20 ring-1 ring-amber-500/30'
-                    : 'bg-surface border-border-subtle hover:border-border-strong hover:bg-surface'
+                    ? 'bg-white border-red-600 shadow-lg shadow-red-950/10 ring-1 ring-red-600/20'
+                    : 'bg-white border-slate-200 hover:border-slate-300 hover:bg-white'
                 }`}
               >
                 {selectedRole === 'ADMINISTRATOR' && (
-                  <div className="absolute top-0 right-0 bg-amber-500/20 text-ink-amber border-b border-l border-amber-500/40 text-[10px] font-semibold px-2.5 py-0.5 rounded-bl-xl font-mono uppercase">
+                  <div className="absolute top-0 right-0 bg-red-50 text-red-700 border-b border-l border-red-200 text-[10px] font-semibold px-2.5 py-0.5 rounded-bl-xl font-mono uppercase">
                     Aktif Dipilih
                   </div>
                 )}
 
                 <div className="space-y-3">
-                  <div className="w-11 h-11 rounded-xl bg-amber-500/10 border border-amber-500/30 text-ink-amber flex items-center justify-center">
+                  <div className="w-11 h-11 rounded-xl bg-red-50 border border-red-200 text-red-700 flex items-center justify-center">
                     <Shield className="w-6 h-6" />
                   </div>
                   <div>
-                    <h3 className="font-bold text-base text-ink-primary">Administrator</h3>
-                    <p className="text-xs text-ink-amber font-mono mt-0.5">
+                    <h3 className="font-bold text-base text-slate-900">Administrator</h3>
+                    <p className="text-xs text-red-700 font-mono mt-0.5">
                       Akses Penuh Modul MRP &amp; WMS
                     </p>
-                    <p className="text-[11px] text-ink-secondary mt-2 leading-relaxed">
+                    <p className="text-[11px] text-slate-500 mt-2 leading-relaxed">
                       Mengelola Master BOM, resep formulasi, mesin, tangki WIP, serta hak akses Operator dan Management lintas perangkat.
                     </p>
                   </div>
@@ -1189,7 +1192,7 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
                             type="button"
                             onClick={() => handleGoogleCloudSignIn('ADMINISTRATOR')}
                             disabled={isGoogleLoading || isSyncingCloud}
-                            className="w-full py-2.5 px-3 bg-amber-600 hover:bg-amber-500 text-white rounded-xl text-xs font-bold shadow-lg shadow-amber-600/20 transition flex items-center justify-center space-x-2 disabled:opacity-50 active:scale-95"
+                            className="w-full py-2.5 px-3 bg-red-700 hover:bg-red-800 text-white rounded-xl text-xs font-bold shadow-lg shadow-red-700/20 transition flex items-center justify-center space-x-2 disabled:opacity-50 active:scale-95"
                           >
                             {isGoogleLoading || isSyncingCloud ? (
                               <Loader2 className="w-4 h-4 animate-spin shrink-0" />
@@ -1209,7 +1212,7 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
                               handleGoogleCloudSignIn('ADMINISTRATOR', { forceAccountSelect: true })
                             }
                             disabled={isGoogleLoading || isSyncingCloud}
-                            className="w-full py-1.5 px-3 bg-elevated hover:bg-elevated border border-border-strong text-ink-secondary hover:text-ink-primary rounded-xl text-[11px] font-medium transition disabled:opacity-50"
+                            className="w-full py-1.5 px-3 bg-slate-100 hover:bg-slate-100 border border-slate-300 text-slate-500 hover:text-slate-900 rounded-xl text-[11px] font-medium transition disabled:opacity-50"
                           >
                             Ganti Akun Google Admin Lain
                           </button>
@@ -1217,9 +1220,9 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
                       ) : (
                         <>
                           {firebaseUser && (
-                            <div className="p-2.5 rounded-xl bg-canvas border border-border-subtle text-[11px] text-ink-secondary">
+                            <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-500">
                               Terhubung sebagai{' '}
-                              <span className="font-mono text-ink-amber font-semibold">
+                              <span className="font-mono text-red-700 font-semibold">
                                 {firebaseUser.email}
                               </span>
                               {cloudAuthRole
@@ -1236,7 +1239,7 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
                               })
                             }
                             disabled={isGoogleLoading || isSyncingCloud}
-                            className="w-full py-2.5 bg-amber-600 hover:bg-amber-500 text-white rounded-xl text-xs font-bold shadow-lg shadow-amber-600/20 transition flex items-center justify-center space-x-2 disabled:opacity-50 active:scale-95"
+                            className="w-full py-2.5 bg-red-700 hover:bg-red-800 text-white rounded-xl text-xs font-bold shadow-lg shadow-red-700/20 transition flex items-center justify-center space-x-2 disabled:opacity-50 active:scale-95"
                           >
                             {isGoogleLoading || isSyncingCloud ? (
                               <Loader2 className="w-4 h-4 animate-spin" />
@@ -1258,7 +1261,7 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
                               handleGoogleCloudSignIn('ADMINISTRATOR', { useRedirect: true })
                             }
                             disabled={isGoogleLoading || isSyncingCloud}
-                            className="w-full py-1 text-[11px] text-ink-amber hover:text-ink-amber underline transition disabled:opacity-50"
+                            className="w-full py-1 text-[11px] text-red-700 hover:text-red-800 underline transition disabled:opacity-50"
                           >
                             Popup gagal? Login via Redirect (Vercel/Mobile)
                           </button>
@@ -1266,8 +1269,8 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
                       )}
 
                       {isWorkspaceSyncedOnDevice && cloudAuthRole === 'ADMINISTRATOR' && (
-                        <form onSubmit={handleAdminPinSubmit} className="pt-2 border-t border-border-subtle space-y-2">
-                          <label className="block text-[11px] font-medium text-ink-secondary">
+                        <form onSubmit={handleAdminPinSubmit} className="pt-2 border-t border-slate-200 space-y-2">
+                          <label className="block text-[11px] font-medium text-slate-500">
                             Atau Buka Cepat dengan PIN Admin:
                           </label>
                           <div className="relative">
@@ -1281,12 +1284,12 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
                               autoComplete="off"
                               placeholder="Masukkan PIN Administrator..."
                               required
-                              className="w-full bg-elevated border border-border-strong rounded-xl pl-3 pr-9 py-2 text-ink-primary font-mono tracking-widest text-sm focus:outline-none focus:border-amber-500"
+                              className="w-full bg-slate-100 border border-slate-300 rounded-xl pl-3 pr-9 py-2 text-slate-900 font-mono tracking-widest text-sm focus:outline-none focus:border-red-600 focus:ring-2 focus:ring-red-600/20"
                             />
                             <button
                               type="button"
                               onClick={() => setShowPin(!showPin)}
-                              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-ink-secondary hover:text-ink-primary"
+                              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-900"
                             >
                               {showPin ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                             </button>
@@ -1294,7 +1297,7 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
                           {pinError && <p className="text-[10px] text-ink-rose">{pinError}</p>}
                           <button
                             type="submit"
-                            className="w-full py-2 bg-elevated hover:bg-accent border border-border-strong text-ink-amber font-semibold rounded-xl text-xs transition flex items-center justify-center space-x-1.5"
+                            className="w-full py-2 bg-slate-100 hover:bg-accent border border-slate-300 text-red-700 font-semibold rounded-xl text-xs transition flex items-center justify-center space-x-1.5"
                           >
                             <span>Masuk via PIN Administrator</span>
                             <ArrowRight className="w-3.5 h-3.5" />
@@ -1304,7 +1307,7 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
                     </div>
                   ) : (
                     <div className="pt-3">
-                      <span className="text-xs text-ink-amber font-medium flex items-center space-x-1">
+                      <span className="text-xs text-red-700 font-medium flex items-center space-x-1">
                         <span>Klik untuk memilih Administrator</span>
                         <ArrowRight className="w-3.5 h-3.5" />
                       </span>
@@ -1312,7 +1315,7 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
                   )}
                 </div>
 
-                <div className="mt-4 pt-3 border-t border-border-subtle text-[10px] text-ink-muted font-mono">
+                <div className="mt-4 pt-3 border-t border-slate-200 text-[10px] text-slate-400 font-mono">
                   Role: SUPER_ADMIN &amp; Cloud Master BOM
                 </div>
               </div>
@@ -1322,44 +1325,44 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
                 onClick={() => setSelectedRole('OPERATOR')}
                 className={`cursor-pointer rounded-2xl p-5 border transition-all flex flex-col justify-between relative overflow-hidden ${
                   selectedRole === 'OPERATOR'
-                    ? 'bg-surface border-cyan-500/60 shadow-xl shadow-cyan-950/20 ring-1 ring-cyan-500/30'
-                    : 'bg-surface border-border-subtle hover:border-border-strong hover:bg-surface'
+                    ? 'bg-white border-red-600 shadow-lg shadow-red-950/10 ring-1 ring-red-600/20'
+                    : 'bg-white border-slate-200 hover:border-slate-300 hover:bg-white'
                 }`}
               >
                 {selectedRole === 'OPERATOR' && (
-                  <div className="absolute top-0 right-0 bg-cyan-500/20 text-brand border-b border-l border-cyan-500/40 text-[10px] font-semibold px-2.5 py-0.5 rounded-bl-xl font-mono uppercase">
+                  <div className="absolute top-0 right-0 bg-red-50 text-red-700 border-b border-l border-red-200 text-[10px] font-semibold px-2.5 py-0.5 rounded-bl-xl font-mono uppercase">
                     Aktif Dipilih
                   </div>
                 )}
 
                 <div className="space-y-3">
-                  <div className="w-11 h-11 rounded-xl bg-cyan-500/10 border border-cyan-500/30 text-brand flex items-center justify-center">
+                  <div className="w-11 h-11 rounded-xl bg-red-50 border border-red-200 text-red-700 flex items-center justify-center">
                     <UserCheck className="w-6 h-6" />
                   </div>
                   <div>
-                    <h3 className="font-bold text-base text-ink-primary">Operator Produksi</h3>
-                    <p className="text-xs text-brand font-mono mt-0.5">
+                    <h3 className="font-bold text-base text-slate-900">Operator Produksi</h3>
+                    <p className="text-xs text-red-700 font-mono mt-0.5">
                       Operasional Lini &amp; Gudang
                     </p>
-                    <p className="text-[11px] text-ink-secondary mt-2 leading-relaxed">
+                    <p className="text-[11px] text-slate-500 mt-2 leading-relaxed">
                       Menjalankan Perintah Kerja Batch WIP, penerimaan bahan baku CK &amp; Wineroto, serta monitoring output line tanpa izin pengaturan Master.
                     </p>
                   </div>
 
                   {selectedRole === 'OPERATOR' ? (
                     isWorkspaceSyncedOnDevice && (cloudAuthRole === 'ADMINISTRATOR' || cloudAuthRole === 'OPERATOR') ? (
-                      <form onSubmit={handleOperatorSubmit} className="bg-canvas border border-border-subtle rounded-2xl p-3 space-y-2.5">
+                      <form onSubmit={handleOperatorSubmit} className="bg-slate-50 border border-slate-200 rounded-2xl p-3 space-y-2.5">
                         {activeOperators.length > 0 ? (
                           <>
                             <div>
-                              <label className="block text-[11px] font-medium text-ink-secondary mb-1">
+                              <label className="block text-[11px] font-medium text-slate-500 mb-1">
                                 Pilih Operator Terdaftar ({activeOperators.length}):
                               </label>
                               <select
                                 value={selectedOperatorId}
                                 onChange={e => setSelectedOperatorId(e.target.value)}
                                 required
-                                className="w-full bg-elevated border border-border-strong rounded-xl px-3 py-2 text-ink-primary text-xs focus:outline-none focus:border-accent-primary"
+                                className="w-full bg-slate-100 border border-slate-300 rounded-xl px-3 py-2 text-slate-900 text-xs focus:outline-none focus:border-red-600 focus:ring-2 focus:ring-red-600/20"
                               >
                                 {activeOperators.map(op => (
                                   <option key={op.id} value={op.id}>
@@ -1370,7 +1373,7 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
                             </div>
 
                             <div>
-                              <label className="block text-[11px] font-medium text-ink-secondary mb-1">
+                              <label className="block text-[11px] font-medium text-slate-500 mb-1">
                                 Pilih Shift Pengerjaan:
                               </label>
                               <div className="grid grid-cols-3 gap-1.5">
@@ -1381,8 +1384,8 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
                                     onClick={() => setSelectedShift(sNum)}
                                     className={`py-1.5 rounded-xl text-xs font-semibold font-mono transition border ${
                                       selectedShift === sNum
-                                        ? 'bg-cyan-600 border-cyan-500 text-white shadow-xs'
-                                        : 'bg-elevated border-border-strong text-ink-secondary hover:text-ink-primary'
+                                        ? 'bg-red-700 border-red-600 text-white shadow-xs'
+                                        : 'bg-slate-100 border-slate-300 text-slate-500 hover:text-slate-900'
                                     }`}
                                   >
                                     Shift {sNum}
@@ -1393,21 +1396,21 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
 
                             <button
                               type="submit"
-                              className="w-full py-2.5 bg-cyan-600 hover:bg-cyan-500 text-white font-semibold rounded-xl text-xs shadow-lg shadow-cyan-600/20 transition active:scale-95 flex items-center justify-center space-x-1.5"
+                              className="w-full py-2.5 bg-red-700 hover:bg-red-800 text-white font-semibold rounded-xl text-xs shadow-lg shadow-red-700/20 transition active:scale-95 flex items-center justify-center space-x-1.5"
                             >
                               <span>Masuk ke Lini Produksi</span>
                               <ArrowRight className="w-4 h-4" />
                             </button>
                           </>
                         ) : (
-                          <div className="p-3 rounded-xl bg-canvas border border-border-subtle text-[11px] text-ink-amber">
+                          <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-ink-amber">
                             Belum ada Operator aktif terdaftar. Hubungi Administrator untuk mendaftarkan akun Operator di menu Manajemen Pengguna.
                           </div>
                         )}
                       </form>
                     ) : (
                       <div className="pt-2 space-y-2" onClick={e => e.stopPropagation()}>
-                        <p className="text-[11px] text-ink-secondary bg-canvas border border-border-subtle p-2.5 rounded-xl">
+                        <p className="text-[11px] text-slate-500 bg-slate-50 border border-slate-200 p-2.5 rounded-xl">
                           Login dengan email Google Operator yang telah didaftarkan oleh Admin (atau login Admin untuk menghubungkan terminal produksi ini).
                         </p>
                         <button
@@ -1418,7 +1421,7 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
                             })
                           }
                           disabled={isGoogleLoading || isSyncingCloud}
-                          className="w-full py-2.5 bg-cyan-600 hover:bg-cyan-500 text-white rounded-xl text-xs font-bold transition flex items-center justify-center space-x-2 disabled:opacity-50"
+                          className="w-full py-2.5 bg-red-700 hover:bg-red-800 text-white rounded-xl text-xs font-bold transition flex items-center justify-center space-x-2 disabled:opacity-50"
                         >
                           <KeyRound className="w-4 h-4" />
                           <span>
@@ -1433,7 +1436,7 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
                             handleGoogleCloudSignIn('OPERATOR', { useRedirect: true })
                           }
                           disabled={isGoogleLoading || isSyncingCloud}
-                          className="w-full py-1 text-[11px] text-brand hover:text-brand underline transition disabled:opacity-50"
+                          className="w-full py-1 text-[11px] text-red-700 hover:text-red-700 underline transition disabled:opacity-50"
                         >
                           Popup gagal? Login via Redirect
                         </button>
@@ -1441,7 +1444,7 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
                     )
                   ) : (
                     <div className="pt-3">
-                      <span className="text-xs text-brand font-medium flex items-center space-x-1">
+                      <span className="text-xs text-red-700 font-medium flex items-center space-x-1">
                         <span>Klik untuk memilih Operator</span>
                         <ArrowRight className="w-3.5 h-3.5" />
                       </span>
@@ -1449,7 +1452,7 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
                   )}
                 </div>
 
-                <div className="mt-4 pt-3 border-t border-border-subtle text-[10px] text-ink-muted font-mono">
+                <div className="mt-4 pt-3 border-t border-slate-200 text-[10px] text-slate-400 font-mono">
                   Role: OPERATOR (Perintah Kerja &amp; Penerimaan)
                 </div>
               </div>
@@ -1459,44 +1462,44 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
                 onClick={() => setSelectedRole('MANAGEMENT')}
                 className={`cursor-pointer rounded-2xl p-5 border transition-all flex flex-col justify-between relative overflow-hidden ${
                   selectedRole === 'MANAGEMENT'
-                    ? 'bg-surface border-indigo-500/60 shadow-xl shadow-indigo-950/20 ring-1 ring-indigo-500/30'
-                    : 'bg-surface border-border-subtle hover:border-border-strong hover:bg-surface'
+                    ? 'bg-white border-red-600 shadow-lg shadow-red-950/10 ring-1 ring-red-600/20'
+                    : 'bg-white border-slate-200 hover:border-slate-300 hover:bg-white'
                 }`}
               >
                 {selectedRole === 'MANAGEMENT' && (
-                  <div className="absolute top-0 right-0 bg-indigo-500/20 text-ink-indigo border-b border-l border-indigo-500/40 text-[10px] font-semibold px-2.5 py-0.5 rounded-bl-xl font-mono uppercase">
+                  <div className="absolute top-0 right-0 bg-red-50 text-red-700 border-b border-l border-red-200 text-[10px] font-semibold px-2.5 py-0.5 rounded-bl-xl font-mono uppercase">
                     Aktif Dipilih
                   </div>
                 )}
 
                 <div className="space-y-3">
-                  <div className="w-11 h-11 rounded-xl bg-indigo-500/10 border border-indigo-500/30 text-ink-indigo flex items-center justify-center">
+                  <div className="w-11 h-11 rounded-xl bg-red-50 border border-red-200 text-red-700 flex items-center justify-center">
                     <Building className="w-6 h-6" />
                   </div>
                   <div>
-                    <h3 className="font-bold text-base text-ink-primary">Executive Management</h3>
-                    <p className="text-xs text-ink-indigo font-mono mt-0.5">
+                    <h3 className="font-bold text-base text-slate-900">Executive Management</h3>
+                    <p className="text-xs text-red-700 font-mono mt-0.5">
                       Pemantauan Eksekutif (Read-Only)
                     </p>
-                    <p className="text-[11px] text-ink-secondary mt-2 leading-relaxed">
+                    <p className="text-[11px] text-slate-500 mt-2 leading-relaxed">
                       Memantau ringkasan produksi per shift, level tangki WIP, dan saldo persediaan dari perangkat mana pun tanpa izin ubah data.
                     </p>
                   </div>
 
                   {selectedRole === 'MANAGEMENT' ? (
                     isWorkspaceSyncedOnDevice && Boolean(cloudAuthRole) ? (
-                      <form onSubmit={handleManagementSubmit} className="bg-canvas border border-border-subtle rounded-2xl p-3 space-y-2.5">
+                      <form onSubmit={handleManagementSubmit} className="bg-slate-50 border border-slate-200 rounded-2xl p-3 space-y-2.5">
                         {state.registeredManagement.length > 0 ? (
                           <>
                             <div>
-                              <label className="block text-[11px] font-medium text-ink-secondary mb-1">
+                              <label className="block text-[11px] font-medium text-slate-500 mb-1">
                                 Pilih Profil Manajemen ({state.registeredManagement.length}):
                               </label>
                               <select
                                 value={selectedManagementId}
                                 onChange={e => setSelectedManagementId(e.target.value)}
                                 required
-                                className="w-full bg-elevated border border-border-strong rounded-xl px-3 py-2 text-ink-primary text-xs focus:outline-none focus:border-indigo-500"
+                                className="w-full bg-slate-100 border border-slate-300 rounded-xl px-3 py-2 text-slate-900 text-xs focus:outline-none focus:border-red-500"
                               >
                                 {state.registeredManagement.map(mgt => (
                                   <option key={mgt.id} value={mgt.id}>
@@ -1507,8 +1510,8 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
                             </div>
 
                             {selectedMgtUser && (
-                              <div className="p-2 rounded-xl bg-canvas border border-border-subtle flex items-center justify-between text-xs">
-                                <span className="text-[11px] text-ink-secondary font-medium">Status Akses:</span>
+                              <div className="p-2 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between text-xs">
+                                <span className="text-[11px] text-slate-500 font-medium">Status Akses:</span>
                                 {selectedMgtUser.hasViewAccess ? (
                                   <span className="text-[10px] font-semibold text-ink-emerald flex items-center space-x-1">
                                     <CheckCircle2 className="w-3.5 h-3.5" />
@@ -1525,21 +1528,21 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
 
                             <button
                               type="submit"
-                              className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white font-semibold rounded-xl text-xs shadow-lg shadow-indigo-600/20 transition active:scale-95 flex items-center justify-center space-x-1.5"
+                              className="w-full py-2.5 bg-red-700 hover:bg-red-800 text-white font-semibold rounded-xl text-xs shadow-lg shadow-red-700/20 transition active:scale-95 flex items-center justify-center space-x-1.5"
                             >
                               <span>Masuk Pemantauan Management</span>
                               <ArrowRight className="w-4 h-4" />
                             </button>
                           </>
                         ) : (
-                          <div className="p-3 rounded-xl bg-canvas border border-border-subtle text-[11px] text-ink-amber">
+                          <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-ink-amber">
                             Belum ada akun Management terdaftar. Administrator dapat menambahkannya di menu Manajemen Pengguna.
                           </div>
                         )}
                       </form>
                     ) : (
                       <div className="pt-2 space-y-2" onClick={e => e.stopPropagation()}>
-                        <p className="text-[11px] text-ink-secondary bg-canvas border border-border-subtle p-2.5 rounded-xl">
+                        <p className="text-[11px] text-slate-500 bg-slate-50 border border-slate-200 p-2.5 rounded-xl">
                           Masuk menggunakan akun Google email Management Anda yang sudah diberi izin melihat oleh Administrator.
                         </p>
                         <button
@@ -1550,7 +1553,7 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
                             })
                           }
                           disabled={isGoogleLoading || isSyncingCloud}
-                          className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold transition flex items-center justify-center space-x-2 disabled:opacity-50"
+                          className="w-full py-2.5 bg-red-700 hover:bg-red-800 text-white rounded-xl text-xs font-bold transition flex items-center justify-center space-x-2 disabled:opacity-50"
                         >
                           <KeyRound className="w-4 h-4" />
                           <span>
@@ -1565,7 +1568,7 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
                             handleGoogleCloudSignIn('MANAGEMENT', { useRedirect: true })
                           }
                           disabled={isGoogleLoading || isSyncingCloud}
-                          className="w-full py-1 text-[11px] text-ink-indigo hover:text-ink-indigo underline transition disabled:opacity-50"
+                          className="w-full py-1 text-[11px] text-red-700 hover:text-red-700 underline transition disabled:opacity-50"
                         >
                           Popup gagal? Login via Redirect
                         </button>
@@ -1573,7 +1576,7 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
                     )
                   ) : (
                     <div className="pt-3">
-                      <span className="text-xs text-ink-indigo font-medium flex items-center space-x-1">
+                      <span className="text-xs text-red-700 font-medium flex items-center space-x-1">
                         <span>Klik untuk memilih Management</span>
                         <ArrowRight className="w-3.5 h-3.5" />
                       </span>
@@ -1581,23 +1584,23 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
                   )}
                 </div>
 
-                <div className="mt-4 pt-3 border-t border-border-subtle text-[10px] text-ink-muted font-mono">
+                <div className="mt-4 pt-3 border-t border-slate-200 text-[10px] text-slate-400 font-mono">
                   Role: MANAGEMENT (Executive Read-Only)
                 </div>
               </div>
             </div>
 
                 {/* Sign Up CTA Banner for New Users / Other Companies */}
-                <div className="bg-surface border border-amber-500/30 rounded-2xl p-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
+                <div className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
                   <div className="flex items-center space-x-3 text-center sm:text-left">
-                    <div className="p-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-ink-amber shrink-0 hidden sm:flex">
+                    <div className="p-2 rounded-xl bg-red-50 border border-red-200 text-red-700 shrink-0 hidden sm:flex">
                       <Factory className="w-5 h-5" />
                     </div>
                     <div>
-                      <div className="font-bold text-ink-primary">
+                      <div className="font-bold text-slate-900">
                         Pabrik / Administrator Baru yang Belum Terdaftar?
                       </div>
-                      <p className="text-[11px] text-ink-secondary mt-0.5">
+                      <p className="text-[11px] text-slate-500 mt-0.5">
                         Daftar akun Administrator baru untuk membuat workspace terisolasi dengan Master BOM, akun Operator, &amp; Manajemen milik Anda sendiri.
                       </p>
                     </div>
@@ -1608,7 +1611,7 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
                       setAuthMode('signup');
                       setPinError('');
                     }}
-                    className="px-4 py-2 bg-amber-600 hover:bg-amber-500 text-white font-bold rounded-xl text-xs whitespace-nowrap flex items-center space-x-1.5 shadow-md transition active:scale-95 shrink-0"
+                    className="px-4 py-2 bg-red-700 hover:bg-red-800 text-white font-bold rounded-xl text-xs whitespace-nowrap flex items-center space-x-1.5 shadow-md transition active:scale-95 shrink-0"
                   >
                     <Sparkles className="w-3.5 h-3.5" />
                     <span>Daftar Akun Baru (Sign Up)</span>
@@ -1621,9 +1624,10 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
       </main>
 
       {/* Footer */}
-      <footer className="relative z-10 max-w-6xl w-full mx-auto pt-6 border-t border-border-subtle flex flex-col sm:flex-row items-center justify-between text-xs text-ink-muted gap-2">
+      <footer className="relative z-10 w-full bg-white border-t border-slate-200 px-3 sm:px-5 lg:px-8 py-4 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 gap-2">
+        <div className="max-w-7xl w-full mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
         <div className="flex items-center space-x-2">
-          <span>ProdTrack MES &amp; WMS Cloud</span>
+          <span>MRP - ProdTracker Portal</span>
           <span>•</span>
           <span>Multi-Device Firestore Sync</span>
         </div>
@@ -1631,6 +1635,7 @@ export const AuthPortalView: React.FC<AuthPortalViewProps> = ({
           <span>Zero-Trust Cloud Security</span>
           <span>•</span>
           <span>ISO 22000 / GMP Compliant</span>
+        </div>
         </div>
       </footer>
     </div>

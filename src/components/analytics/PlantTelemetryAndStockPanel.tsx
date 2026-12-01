@@ -369,15 +369,15 @@ export const PlantTelemetryAndStockPanel: React.FC<PlantTelemetryAndStockPanelPr
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5 no-print">
         <div
           onClick={onScrollToProductionConsole}
-          className={`bg-surface p-4 rounded-xl border transition cursor-pointer flex flex-col justify-between ${
+          className={`bg-surface p-4 rounded-2xl border shadow-sm transition cursor-pointer flex flex-col justify-between ${
             activeRuns.length > 0
               ? 'border-tint-emerald-border hover:border-ink-emerald'
-              : 'border-border-subtle hover:border-accent-primary/60'
+              : 'border-border-subtle/80 hover:border-red-600/50'
           }`}
         >
           <div>
             <div className="flex items-center justify-between gap-2 mb-2.5">
-              <span className="text-[11px] font-semibold text-ink-secondary">
+              <span className="text-xs font-semibold uppercase tracking-wider text-ink-secondary">
                 Status Line Produksi
               </span>
               <span
@@ -429,15 +429,15 @@ export const PlantTelemetryAndStockPanel: React.FC<PlantTelemetryAndStockPanelPr
 
         <div
           onClick={onOpenTankModal}
-          className={`bg-surface p-4 rounded-xl border transition cursor-pointer flex flex-col justify-between ${
+          className={`bg-surface p-4 rounded-2xl border shadow-sm transition cursor-pointer flex flex-col justify-between ${
             isTankNormal && lowWipTanksCount === 0
-              ? 'border-tint-cyan-border hover:border-accent-primary'
+              ? 'border-border-subtle/80 hover:border-red-600/50'
               : 'border-tint-amber-border hover:border-ink-amber'
           }`}
         >
           <div>
             <div className="flex items-center justify-between gap-2 mb-2.5">
-              <span className="text-[11px] font-semibold text-ink-secondary flex items-center gap-1.5">
+              <span className="text-xs font-semibold uppercase tracking-wider text-ink-secondary flex items-center gap-1.5">
                 <Droplet className="w-3.5 h-3.5 text-accent-primary" />
                 <span>Tangki Liquid Utama</span>
               </span>
@@ -487,22 +487,22 @@ export const PlantTelemetryAndStockPanel: React.FC<PlantTelemetryAndStockPanelPr
 
         <div
           onClick={() => onSwitchTab('pemakaian')}
-          className={`bg-surface p-4 rounded-xl border transition cursor-pointer flex flex-col justify-between ${
+          className={`bg-surface p-4 rounded-2xl border shadow-sm transition cursor-pointer flex flex-col justify-between ${
             latestActiveBatch
               ? 'border-tint-amber-border hover:border-ink-amber'
-              : 'border-border-subtle hover:border-accent-primary/60'
+              : 'border-border-subtle/80 hover:border-red-600/50'
           }`}
         >
           <div>
             <div className="flex items-center justify-between gap-2 mb-2">
-              <span className="text-[11px] font-semibold text-ink-secondary">
+              <span className="text-xs font-semibold uppercase tracking-wider text-ink-secondary">
                 Pipeline Batching WIP
               </span>
               <span
                 className={`text-[10px] font-mono font-bold tabular-nums ${
                   latestActiveBatch
                     ? activeBatches.every(b => b.status === 'DIJEDA')
-                      ? 'text-ink-sky'
+                      ? 'text-ink-secondary'
                       : 'text-ink-amber'
                     : 'text-ink-emerald'
                 }`}
@@ -549,10 +549,10 @@ export const PlantTelemetryAndStockPanel: React.FC<PlantTelemetryAndStockPanelPr
           </div>
         </div>
 
-        <div className="bg-surface border border-border-subtle hover:border-accent-primary/60 p-4 rounded-xl flex flex-col justify-between transition">
+        <div className="bg-surface border border-border-subtle/80 hover:border-red-600/50 p-4 rounded-2xl shadow-sm flex flex-col justify-between transition">
           <div>
             <div className="flex items-center justify-between gap-2 mb-2">
-              <span className="text-[11px] font-semibold text-ink-secondary flex items-center gap-1.5">
+              <span className="text-xs font-semibold uppercase tracking-wider text-ink-secondary flex items-center gap-1.5">
                 <Warehouse className="w-3.5 h-3.5 text-accent-primary" />
                 <span>Saldo Stok Gudang</span>
               </span>
@@ -576,7 +576,7 @@ export const PlantTelemetryAndStockPanel: React.FC<PlantTelemetryAndStockPanelPr
             </div>
 
             <div className="grid grid-cols-2 gap-2">
-              <div className="bg-canvas border border-border-subtle px-2.5 py-1.5 rounded-lg">
+              <div className="bg-canvas border border-border-subtle/80 px-3 py-2 rounded-xl">
                 <div className="flex items-center justify-between text-[10px] font-mono">
                   <span className="text-ink-cyan font-semibold">CK</span>
                   <span className="text-ink-secondary tabular-nums">
@@ -588,7 +588,7 @@ export const PlantTelemetryAndStockPanel: React.FC<PlantTelemetryAndStockPanelPr
                 </div>
               </div>
 
-              <div className="bg-canvas border border-border-subtle px-2.5 py-1.5 rounded-lg">
+              <div className="bg-canvas border border-border-subtle/80 px-3 py-2 rounded-xl">
                 <div className="flex items-center justify-between text-[10px] font-mono">
                   <span className="text-ink-emerald font-semibold">WNR</span>
                   <span className="text-ink-secondary tabular-nums">
@@ -629,7 +629,7 @@ export const PlantTelemetryAndStockPanel: React.FC<PlantTelemetryAndStockPanelPr
       </div>
 
       {/* Live Production Line Status Matrix */}
-      <div className="bg-surface border border-border-subtle rounded-xl p-3.5 sm:p-4 no-print">
+      <div className="bg-surface border border-border-subtle/80 rounded-2xl shadow-sm p-3.5 sm:p-4 no-print">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 mb-3 border-b border-border-subtle">
           <div className="flex items-center gap-2">
             <h2 className="text-xs sm:text-sm font-bold text-ink-primary tracking-tight">
@@ -898,7 +898,7 @@ export const PlantTelemetryAndStockPanel: React.FC<PlantTelemetryAndStockPanelPr
 
       {/* Collapsible SKU Catalog */}
       {(activeViewTab === 'all' || activeViewTab === 'skus') && (
-        <div className="bg-surface border border-border-subtle rounded-xl overflow-hidden no-print">
+        <div className="bg-surface border border-border-subtle/80 rounded-2xl shadow-sm overflow-hidden no-print">
           <div
             className={`p-3.5 sm:p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 ${
               isSkuCatalogExpanded ? 'border-b border-border-subtle' : ''
@@ -998,7 +998,7 @@ export const PlantTelemetryAndStockPanel: React.FC<PlantTelemetryAndStockPanelPr
                         <div className="flex items-center gap-2 pt-1 border-t border-border-subtle">
                           <button
                             onClick={() => onSwitchTab('bom-calculator')}
-                            className="flex-1 py-1.5 bg-tint-indigo hover:opacity-90 border border-tint-indigo-border text-ink-indigo rounded-lg text-[11px] font-semibold transition flex items-center justify-center gap-1 whitespace-nowrap"
+                            className="flex-1 py-1.5 bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 rounded-lg text-[11px] font-semibold transition flex items-center justify-center gap-1 whitespace-nowrap"
                           >
                             <Calculator className="w-3.5 h-3.5" />
                             <span>Hitung Batch</span>
@@ -1029,7 +1029,7 @@ export const PlantTelemetryAndStockPanel: React.FC<PlantTelemetryAndStockPanelPr
 
       {/* Main Stock Inventory Table */}
       {!compactStockSummary && (activeViewTab === 'all' || activeViewTab === 'materials') && (
-        <div className="bg-surface border border-border-subtle rounded-xl overflow-hidden">
+        <div className="bg-surface border border-border-subtle/80 rounded-2xl shadow-sm overflow-hidden">
           <div className="p-4 border-b border-border-subtle flex flex-col md:flex-row items-start md:items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
               <div className="p-1.5 rounded-lg bg-tint-cyan border border-tint-cyan-border text-ink-cyan">
@@ -1427,7 +1427,7 @@ export const PlantTelemetryAndStockPanel: React.FC<PlantTelemetryAndStockPanelPr
       {/* Modal Mutasi / Transfer Stock Antar Gudang */}
       {showTransferModal && (
         <div className="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4 no-print">
-          <div className="bg-surface border border-border-subtle rounded-xl w-full max-w-md p-5 shadow-2xl relative space-y-4">
+          <div className="bg-surface border border-border-subtle/80 rounded-2xl shadow-sm w-full max-w-md p-5 shadow-2xl relative space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-border-subtle">
               <div className="flex items-center space-x-2 text-accent-primary">
                 <ArrowRightLeft className="w-4 h-4" />

@@ -32,10 +32,10 @@ export const MinimalTankNode: React.FC<MinimalTankNodeProps> = ({
   const isLow = !isCip && !isEmpty && tank.currentLevelKg <= minAlertThreshold;
 
   // Determine visual palette based on SCADA status
-  let liquidStart = '#06b6d4'; // Normal Cyan
-  let liquidEnd = '#0891b2';
+  let liquidStart = '#64748b'; // Normal Steel Slate
+  let liquidEnd = '#475569';
   let strokeAccent = 'border-border-subtle';
-  let statusTextClass = 'text-ink-cyan';
+  let statusTextClass = 'text-ink-primary';
 
   if (isCip) {
     liquidStart = '#3b82f6'; // Blue CIP
@@ -53,7 +53,7 @@ export const MinimalTankNode: React.FC<MinimalTankNodeProps> = ({
     strokeAccent = percent < 10 ? 'border-rose-500/70' : 'border-amber-500/60';
     statusTextClass = percent < 10 ? 'text-ink-rose' : 'text-ink-amber';
   } else if (isSelected) {
-    strokeAccent = 'border-cyan-500';
+    strokeAccent = 'border-red-600';
   }
 
   // Unique SVG gradient ID per tank
@@ -70,7 +70,7 @@ export const MinimalTankNode: React.FC<MinimalTankNodeProps> = ({
   return (
     <div
       className={`relative bg-surface border rounded-2xl p-3.5 transition-all duration-200 select-none shadow-sm hover:shadow-md ${strokeAccent} ${
-        isSelected ? 'ring-2 ring-cyan-500/40 bg-elevated/70' : ''
+        isSelected ? 'ring-2 ring-red-600/40 bg-elevated/70' : ''
       }`}
     >
       {/* Left Inlet Pipe Port */}
@@ -79,7 +79,7 @@ export const MinimalTankNode: React.FC<MinimalTankNodeProps> = ({
         aria-hidden="true"
         className={`absolute -left-2 top-1/2 -translate-y-1/2 w-4 h-4 rounded-full border-2 flex items-center justify-center z-10 transition-colors ${
           isFlowingIn
-            ? 'bg-cyan-500 border-cyan-200 shadow-[0_0_8px_rgba(6,182,212,0.8)]'
+            ? 'bg-red-600 border-red-300 shadow-[0_0_8px_rgba(220,38,38,0.8)]'
             : 'bg-elevated border-border-strong'
         }`}
       >
@@ -103,13 +103,13 @@ export const MinimalTankNode: React.FC<MinimalTankNodeProps> = ({
       <div className="flex items-start justify-between gap-2 mb-2.5">
         <div className="min-w-0">
           <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="font-mono text-xs font-extrabold text-brand bg-tint-cyan px-2 py-0.5 rounded-md border border-cyan-500/30">
+            <span className="font-mono text-xs font-extrabold text-red-700 bg-red-50 px-2 py-0.5 rounded-md border border-red-200">
               {tank.code}
             </span>
             <span
               className={`text-[9px] font-mono font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border ${
                 tank.type === 'STORAGE_TANK'
-                  ? 'bg-indigo-500/10 text-ink-indigo border-indigo-500/30'
+                  ? 'bg-elevated text-ink-secondary border-border-strong'
                   : 'bg-amber-500/10 text-ink-amber border-amber-500/30'
               }`}
             >

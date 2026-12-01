@@ -345,7 +345,7 @@ export const SAMPLE_TANKS: WipTank[] = [
 ];
 
 export const DEFAULT_STATE: AppState = {
-  theme: 'midnight',
+  theme: 'daylight',
   isAuthenticated: false,
   currentUserRole: 'OPERATOR',
   currentSession: {
@@ -630,7 +630,7 @@ export function getSampleState(): AppState {
   ];
 
   return {
-    theme: 'midnight',
+    theme: 'daylight',
     isAuthenticated: true,
     currentUserRole: 'OFFLINE_PIN_ADMIN' as UserRole,
     currentSession: {
@@ -927,7 +927,7 @@ export function getSampleState(): AppState {
 
 export function getCleanBlankState(): AppState {
   return {
-    theme: 'midnight',
+    theme: 'daylight',
     isAuthenticated: false,
     currentUserRole: 'OPERATOR',
     currentSession: {

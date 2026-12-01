@@ -84,7 +84,7 @@ export const WeeklyPlanVsActualChart: React.FC<WeeklyPlanVsActualChartProps> = (
         </div>
         <div className="space-y-1 font-mono tabular-nums text-[11px]">
           <div className="flex items-center justify-between gap-4">
-            <span className="text-ink-sky">Target Weekly Plan:</span>
+            <span className="text-ink-secondary">Target Weekly Plan:</span>
             <span className="font-bold">{row.plannedCartons.toLocaleString('id-ID')} ktn</span>
           </div>
           <div className="flex items-center justify-between gap-4">
@@ -111,12 +111,12 @@ export const WeeklyPlanVsActualChart: React.FC<WeeklyPlanVsActualChartProps> = (
   return (
     <section
       aria-label="Visualisasi Progres Planning Mingguan vs Aktual Produksi"
-      className="bg-surface backdrop-blur-md border border-border-subtle rounded-xl p-4 sm:p-5 shadow-[0_8px_32px_rgba(0,0,0,0.3)] space-y-4 no-print"
+      className="bg-surface backdrop-blur-md border border-border-subtle/80 rounded-2xl p-4 sm:p-5 shadow-sm space-y-4 no-print"
     >
       {/* Header Row */}
       <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 pb-3 border-b border-border-subtle">
         <div className="flex items-start sm:items-center gap-3">
-          <div className="w-9 h-9 rounded-lg bg-cyan-500/10 border border-cyan-500/35 text-brand flex items-center justify-center shrink-0">
+          <div className="w-9 h-9 rounded-lg bg-red-50 border border-red-200 text-red-700 flex items-center justify-center shrink-0">
             <BarChart3 className="w-5 h-5" />
           </div>
           <div>
@@ -150,7 +150,7 @@ export const WeeklyPlanVsActualChart: React.FC<WeeklyPlanVsActualChartProps> = (
               onClick={() => setChartMode('COMPARE')}
               className={`px-2.5 py-1.5 rounded-md text-xs font-semibold transition whitespace-nowrap shrink-0 ${
                 chartMode === 'COMPARE'
-                  ? 'bg-cyan-600 text-white shadow-xs'
+                  ? 'bg-red-700 text-white shadow-xs'
                   : 'text-ink-secondary hover:text-ink-primary'
               }`}
             >
@@ -161,7 +161,7 @@ export const WeeklyPlanVsActualChart: React.FC<WeeklyPlanVsActualChartProps> = (
               onClick={() => setChartMode('VARIANCE')}
               className={`px-2.5 py-1.5 rounded-md text-xs font-semibold transition whitespace-nowrap shrink-0 ${
                 chartMode === 'VARIANCE'
-                  ? 'bg-cyan-600 text-white shadow-xs'
+                  ? 'bg-red-700 text-white shadow-xs'
                   : 'text-ink-secondary hover:text-ink-primary'
               }`}
             >
@@ -194,7 +194,7 @@ export const WeeklyPlanVsActualChart: React.FC<WeeklyPlanVsActualChartProps> = (
               onClick={() => setActualWindow('ALL_LOGS')}
               className={`px-2.5 py-1.5 rounded-md text-xs font-semibold transition whitespace-nowrap shrink-0 ${
                 actualWindow === 'ALL_LOGS'
-                  ? 'bg-emerald-600 text-white'
+                  ? 'bg-red-700 text-white shadow-xs'
                   : 'text-ink-secondary hover:text-ink-primary'
               }`}
             >
@@ -205,7 +205,7 @@ export const WeeklyPlanVsActualChart: React.FC<WeeklyPlanVsActualChartProps> = (
               onClick={() => setActualWindow('TODAY')}
               className={`px-2.5 py-1.5 rounded-md text-xs font-semibold transition whitespace-nowrap shrink-0 ${
                 actualWindow === 'TODAY'
-                  ? 'bg-emerald-600 text-white'
+                  ? 'bg-red-700 text-white shadow-xs'
                   : 'text-ink-secondary hover:text-ink-primary'
               }`}
             >
@@ -242,7 +242,7 @@ export const WeeklyPlanVsActualChart: React.FC<WeeklyPlanVsActualChartProps> = (
             <button
               type="button"
               onClick={onScrollToWeeklyPlan}
-              className="inline-flex items-center gap-1.5 px-4 py-2 bg-cyan-600 hover:bg-cyan-500 text-white rounded-lg text-xs font-bold transition whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-4 py-2 bg-red-700 hover:bg-red-800 text-white rounded-lg text-xs font-bold transition whitespace-nowrap shrink-0"
             >
               <span>Input Planning Mingguan</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -255,7 +255,7 @@ export const WeeklyPlanVsActualChart: React.FC<WeeklyPlanVsActualChartProps> = (
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <div className="bg-canvas border border-border-subtle rounded-lg p-3">
               <p className="text-[11px] text-ink-secondary">Total Target Plan</p>
-              <p className="text-lg font-extrabold font-mono text-ink-sky tabular-nums mt-0.5">
+              <p className="text-lg font-extrabold font-mono text-ink-primary tabular-nums mt-0.5">
                 {summary.totalPlanned.toLocaleString('id-ID')}{' '}
                 <span className="text-xs font-normal text-ink-secondary">ktn</span>
               </p>
@@ -352,7 +352,7 @@ export const WeeklyPlanVsActualChart: React.FC<WeeklyPlanVsActualChartProps> = (
                     <Bar
                       dataKey="plannedCartons"
                       name="Target Weekly Plan (Ktn)"
-                      fill="#0ea5e9"
+                      fill="#94a3b8"
                       radius={[4, 4, 0, 0]}
                       maxBarSize={44}
                     />
@@ -463,7 +463,7 @@ export const WeeklyPlanVsActualChart: React.FC<WeeklyPlanVsActualChartProps> = (
                             <div className="text-[10px] font-mono text-ink-secondary">{row.skuCode}</div>
                           </td>
                           <td className="py-2 px-3 font-mono text-ink-secondary">{row.lines}</td>
-                          <td className="py-2 px-3 text-right font-mono tabular-nums text-ink-sky font-semibold">
+                          <td className="py-2 px-3 text-right font-mono tabular-nums text-ink-primary font-semibold">
                             {row.plannedCartons.toLocaleString('id-ID')}
                           </td>
                           <td className="py-2 px-3 text-right font-mono tabular-nums text-ink-emerald font-semibold">

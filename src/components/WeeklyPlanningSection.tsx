@@ -1074,7 +1074,7 @@ export const WeeklyPlanningSection: React.FC<WeeklyPlanningSectionProps> = ({
               <button
                 type="button"
                 onClick={() => setIsUploadModalOpen(true)}
-                className="px-3.5 py-1.5 bg-cyan-600 hover:bg-cyan-500 text-white rounded-lg text-xs font-bold shadow-[0_0_12px_rgba(6,182,212,0.25)] transition flex items-center gap-1.5 whitespace-nowrap shrink-0 active:scale-95"
+                className="px-3.5 py-1.5 bg-red-700 hover:bg-red-800 text-white rounded-lg text-xs font-bold shadow-[0_0_12px_rgba(220,38,38,0.25)] transition flex items-center gap-1.5 whitespace-nowrap shrink-0 active:scale-95"
               >
                 <UploadCloud className="w-3.5 h-3.5" />
                 <span>Upload Excel / Drive</span>

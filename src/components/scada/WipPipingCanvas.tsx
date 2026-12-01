@@ -164,7 +164,7 @@ export const WipPipingCanvas: React.FC<WipPipingCanvasProps> = ({
               d: buildCubicBezier(mCenter, inletCenter),
               isActive: active,
               direction: 'INLET',
-              color: active ? '#06b6d4' : '#475569',
+              color: active ? '#dc2626' : '#475569',
             });
           }
         });
@@ -223,7 +223,7 @@ export const WipPipingCanvas: React.FC<WipPipingCanvasProps> = ({
 
         <div className="flex flex-wrap items-center gap-3 text-[11px] font-mono text-ink-secondary">
           <span className="flex items-center gap-1.5">
-            <span className="w-4 h-1 rounded-full bg-cyan-500 inline-block animate-pulse" />
+            <span className="w-4 h-1 rounded-full bg-red-600 inline-block animate-pulse" />
             <span>Aliran Pengisian Aktif</span>
           </span>
           <span className="flex items-center gap-1.5">
@@ -307,12 +307,12 @@ export const WipPipingCanvas: React.FC<WipPipingCanvasProps> = ({
                     key={machine.id}
                     className={`relative bg-canvas border rounded-xl p-3 transition ${
                       active
-                        ? 'border-cyan-500/60 shadow-[0_0_12px_rgba(6,182,212,0.12)]'
+                        ? 'border-red-600/60 shadow-[0_0_12px_rgba(220,38,38,0.12)]'
                         : 'border-border-subtle'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2 mb-1">
-                      <span className="font-mono text-[11px] font-extrabold text-brand bg-tint-cyan px-1.5 py-0.5 rounded border border-cyan-500/30">
+                      <span className="font-mono text-[11px] font-extrabold text-red-700 bg-red-50 px-1.5 py-0.5 rounded border border-red-200">
                         {machine.code}
                       </span>
                       <span
@@ -340,7 +340,7 @@ export const WipPipingCanvas: React.FC<WipPipingCanvasProps> = ({
                       aria-hidden="true"
                       className={`absolute -right-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 rounded-full border-2 z-20 ${
                         active
-                          ? 'bg-cyan-500 border-cyan-200 shadow-[0_0_8px_rgba(6,182,212,0.8)]'
+                          ? 'bg-red-600 border-red-300 shadow-[0_0_8px_rgba(220,38,38,0.8)]'
                           : 'bg-elevated border-border-strong'
                       }`}
                     />

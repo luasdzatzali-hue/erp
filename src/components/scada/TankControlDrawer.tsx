@@ -270,7 +270,7 @@ export const TankControlDrawer: React.FC<TankControlDrawerProps> = ({
       icon={<Cylinder className="w-5 h-5" />}
       title={
         <div className="flex items-center gap-2 flex-wrap">
-          <span className="font-mono text-brand bg-tint-cyan px-2 py-0.5 rounded border border-cyan-500/30 text-xs">
+          <span className="font-mono text-brand bg-red-50 px-2 py-0.5 rounded border border-red-200 text-xs">
             {tank.code}
           </span>
           <span>{tank.name}</span>
@@ -320,7 +320,7 @@ export const TankControlDrawer: React.FC<TankControlDrawerProps> = ({
           onClick={() => setActiveTab('OPERATIONAL')}
           className={`py-2 px-2 rounded-lg text-[11px] font-bold transition flex items-center justify-center gap-1 ${
             activeTab === 'OPERATIONAL'
-              ? 'bg-cyan-600 text-white shadow-sm'
+              ? 'bg-red-700 text-white shadow-sm'
               : 'text-ink-secondary hover:text-ink-primary hover:bg-elevated'
           }`}
         >
@@ -332,7 +332,7 @@ export const TankControlDrawer: React.FC<TankControlDrawerProps> = ({
           onClick={() => setActiveTab('STATUS_CIP')}
           className={`py-2 px-2 rounded-lg text-[11px] font-bold transition flex items-center justify-center gap-1 ${
             activeTab === 'STATUS_CIP'
-              ? 'bg-cyan-600 text-white shadow-sm'
+              ? 'bg-red-700 text-white shadow-sm'
               : 'text-ink-secondary hover:text-ink-primary hover:bg-elevated'
           }`}
         >
@@ -344,7 +344,7 @@ export const TankControlDrawer: React.FC<TankControlDrawerProps> = ({
           onClick={() => setActiveTab('ROUTING')}
           className={`py-2 px-2 rounded-lg text-[11px] font-bold transition flex items-center justify-center gap-1 ${
             activeTab === 'ROUTING'
-              ? 'bg-cyan-600 text-white shadow-sm'
+              ? 'bg-red-700 text-white shadow-sm'
               : 'text-ink-secondary hover:text-ink-primary hover:bg-elevated'
           }`}
         >
@@ -356,7 +356,7 @@ export const TankControlDrawer: React.FC<TankControlDrawerProps> = ({
           onClick={() => setActiveTab('LOGS')}
           className={`py-2 px-2 rounded-lg text-[11px] font-bold transition flex items-center justify-center gap-1 ${
             activeTab === 'LOGS'
-              ? 'bg-cyan-600 text-white shadow-sm'
+              ? 'bg-red-700 text-white shadow-sm'
               : 'text-ink-secondary hover:text-ink-primary hover:bg-elevated'
           }`}
         >
@@ -369,7 +369,7 @@ export const TankControlDrawer: React.FC<TankControlDrawerProps> = ({
       {activeTab === 'OPERATIONAL' && (
         <div className="space-y-4">
           {isManagement && (
-            <div className="p-3 bg-tint-indigo border border-indigo-500/30 rounded-xl text-xs text-ink-indigo flex items-center gap-2">
+            <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700 flex items-center gap-2">
               <Lock className="w-4 h-4 shrink-0" />
               <span>Mode Management bersifat Read-Only. Kontrol operasional dinonaktifkan.</span>
             </div>
@@ -394,7 +394,7 @@ export const TankControlDrawer: React.FC<TankControlDrawerProps> = ({
               }}
               className={`px-3.5 py-1.5 rounded-lg text-xs font-bold border transition ${
                 tank.agitatorStatus === 'ON'
-                  ? 'bg-tint-cyan border-cyan-500/40 text-brand'
+                  ? 'bg-red-50 border-red-200 text-red-700'
                   : 'bg-elevated border-border-strong text-ink-secondary'
               } disabled:opacity-50`}
             >
@@ -446,7 +446,7 @@ export const TankControlDrawer: React.FC<TankControlDrawerProps> = ({
             <button
               type="submit"
               disabled={!isAdmin}
-              className="w-full py-2 bg-cyan-600 hover:bg-cyan-500 text-white rounded-lg text-xs font-bold transition disabled:opacity-40"
+              className="w-full py-2 bg-red-700 hover:bg-red-800 text-white rounded-lg text-xs font-bold transition disabled:opacity-40"
             >
               + Tambah Massa WIP ke Tangki
             </button>
@@ -535,7 +535,7 @@ export const TankControlDrawer: React.FC<TankControlDrawerProps> = ({
             <button
               type="submit"
               disabled={isManagement || !is1WipCompatible || maxTransferKg <= 0}
-              className="w-full py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-bold transition disabled:opacity-40"
+              className="w-full py-2 bg-red-700 hover:bg-red-800 text-white rounded-lg text-xs font-bold transition disabled:opacity-40"
             >
               Eksekusi Transfer Antar Tangki
             </button>
@@ -607,7 +607,7 @@ export const TankControlDrawer: React.FC<TankControlDrawerProps> = ({
                           ? 'bg-emerald-600 text-white border-emerald-400'
                           : st === 'MAINTENANCE'
                           ? 'bg-amber-600 text-white border-amber-400'
-                          : 'bg-cyan-600 text-white border-cyan-400'
+                          : 'bg-red-700 text-white border-red-500'
                         : 'bg-surface border-border-subtle text-ink-secondary hover:border-border-strong'
                     } disabled:opacity-50`}
                   >
@@ -681,7 +681,7 @@ export const TankControlDrawer: React.FC<TankControlDrawerProps> = ({
             <button
               type="submit"
               disabled={!isAdmin}
-              className="w-full py-2 bg-cyan-600 hover:bg-cyan-500 text-white rounded-lg text-xs font-bold transition disabled:opacity-40"
+              className="w-full py-2 bg-red-700 hover:bg-red-800 text-white rounded-lg text-xs font-bold transition disabled:opacity-40"
             >
               Simpan Pengaturan Status &amp; WIP
             </button>
@@ -714,7 +714,7 @@ export const TankControlDrawer: React.FC<TankControlDrawerProps> = ({
                     }
                     className={`p-2 rounded-lg border text-left flex items-center justify-between transition ${
                       isSel
-                        ? 'bg-tint-cyan border-cyan-500/60 text-ink-primary'
+                        ? 'bg-red-50 border-red-300 text-ink-primary'
                         : 'bg-surface border-border-subtle text-ink-secondary hover:border-border-strong'
                     } disabled:opacity-60`}
                   >
@@ -770,7 +770,7 @@ export const TankControlDrawer: React.FC<TankControlDrawerProps> = ({
             <button
               type="button"
               onClick={handleSaveRouting}
-              className="w-full py-2.5 bg-cyan-600 hover:bg-cyan-500 text-white rounded-xl text-xs font-bold transition shadow-md"
+              className="w-full py-2.5 bg-red-700 hover:bg-red-800 text-white rounded-xl text-xs font-bold transition shadow-md"
             >
               Simpan Perubahan Routing Pipa BOM
             </button>
