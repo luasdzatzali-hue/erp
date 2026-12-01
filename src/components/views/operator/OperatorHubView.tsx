@@ -776,7 +776,7 @@ export const OperatorHubView: React.FC = () => {
         <PenerimaanView
           state={state}
           onReceiveMaterial={erp.handleReceiveMaterial}
-          onOpenStockAdjustment={erp.openStockAdjustmentModal}
+          onOpenStockAdjustment={erp.handleOpenStockAdjustment}
           showToast={showToast}
         />
       </OperatorSpokeWrapper>
@@ -1153,8 +1153,8 @@ export const OperatorHubView: React.FC = () => {
                   <Truck className="w-6 h-6" />
                 </div>
                 <span className="font-mono text-[11px] font-bold text-ink-emerald tabular-nums">
-                  {state.transactions.requests.filter(r => r.status === 'Pending' || r.status === 'Sent').length > 0
-                    ? `${state.transactions.requests.filter(r => r.status === 'Pending' || r.status === 'Sent').length} Pending`
+                  {state.transactions.requests.filter(r => r.status === 'Pending' || r.status === 'Approved').length > 0
+                    ? `${state.transactions.requests.filter(r => r.status === 'Pending' || r.status === 'Approved').length} Pending`
                     : '08'}
                 </span>
               </div>

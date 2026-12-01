@@ -3,21 +3,17 @@ import {
   Truck,
   CheckCircle2,
   AlertCircle,
-  Search,
   Building2,
   PackageCheck,
-  Plus,
-  ArrowRight,
   QrCode,
   Layers,
   Sparkles,
   Zap,
   Check
 } from 'lucide-react';
-import { AppState, MaterialReceipt, StorageLocation, ShiftNumber } from '../../types';
+import { AppState, MaterialReceipt, StorageLocation } from '../../types';
 import { getCurrentShift } from '../../utils/shifts';
 import { MaterialQrScannerModal } from '../MaterialQrScannerModal';
-import { resolveEffectiveRole } from '../../utils/roleAccess';
 
 interface PenerimaanViewProps {
   state: AppState;
@@ -35,7 +31,6 @@ export const PenerimaanView: React.FC<PenerimaanViewProps> = ({
   onOpenStockAdjustment,
   showToast
 }) => {
-  const isAdmin = resolveEffectiveRole(state).isAdmin;
   const productionLines = state.master.productionLines || [];
 
   // Line Filter & Tab state
@@ -48,7 +43,7 @@ export const PenerimaanView: React.FC<PenerimaanViewProps> = ({
   const [expressMatId, setExpressMatId] = useState('');
   const [expressPackageCount, setExpressPackageCount] = useState<string>('10');
   const [expressLotNumber, setExpressLotNumber] = useState(`LOT-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-01`);
-  const [expressNotes, setExpressNotes] = useState('Penerimaan express lantai produksi');
+  const expressNotes = 'Penerimaan express lantai produksi';
 
   // QR Scanner State
   const [isQrScannerOpen, setIsQrScannerOpen] = useState(false);
@@ -73,7 +68,7 @@ export const PenerimaanView: React.FC<PenerimaanViewProps> = ({
   const pendingRequests = useMemo(() => {
     const reqs = state.transactions.requests || [];
     return reqs.filter(r => {
-      const isPendingOrSent = r.status === 'Pending' || r.status === 'Sent';
+      const isPendingOrSent = r.status === 'Pending' || r.status === 'Approved';
       if (!isPendingOrSent) return false;
       if (selectedLineFilter === 'all') return true;
       if (selectedLineFilter === 'CENTRAL_KITCHEN') return r.supplier === 'GDRM' || !r.lineId;
@@ -151,7 +146,7 @@ export const PenerimaanView: React.FC<PenerimaanViewProps> = ({
       notes: `Penerimaan 1-Tap dari slip permintaan ${req.requestNumber}`
     });
 
-    showToast(`Permintaan ${req.requestNumber} berhasil diterima ke stok on-hand!`);
+    showToast(`Permintaan ${req.requestNumber} (${mat?.name || 'Material'}) berhasil diterima ke stok on-hand!`);
   };
 
   // Handle "Terima Semua (1-Klik)" for all filtered pending requests
@@ -590,15 +585,15 @@ export const PenerimaanView: React.FC<PenerimaanViewProps> = ({
         subtitle="Pindai barcode pada kemasan material kedatangan untuk input otomatis."
         allowContinuous={false}
         onScanMatched={result => {
-          if (result.matchedMaterialId) {
-            setExpressMatId(result.matchedMaterialId);
+          if (result.matchedMaterial) {
+            setExpressMatId(result.matchedMaterial.id);
             if (result.lotNumber) setExpressLotNumber(result.lotNumber);
-            if (result.qtyKg && result.qtyKg > 0 && selectedExpressMat) {
-              const packSize = selectedExpressMat.packSize || selectedExpressMat.weightKg || 25;
+            if (result.qtyKg && result.qtyKg > 0) {
+              const packSize = result.matchedMaterial.packSize || result.matchedMaterial.weightKg || 25;
               const bags = Math.round(result.qtyKg / packSize);
               setExpressPackageCount(String(Math.max(1, bags)));
             }
-            showToast(`Material ${result.materialName} berhasil dipindai!`);
+            showToast(`Material ${result.matchedMaterial.name} berhasil dipindai!`);
           }
           setIsQrScannerOpen(false);
         }}

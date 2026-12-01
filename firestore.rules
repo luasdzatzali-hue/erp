@@ -680,6 +680,14 @@ service cloud.firestore {
         isWorkspaceAdmin(existing().workspaceId);
     }
 
+    // 7.1 User Profiles Collection (Role & Account Status)
+    match /users/{userId} {
+      allow get: if isSignedIn() && (request.auth.uid == userId || isBootstrappedEmailAdmin());
+      allow list: if false;
+      allow create, update: if isSignedIn() && (request.auth.uid == userId || isBootstrappedEmailAdmin());
+      allow delete: if false;
+    }
+
     // 8. Workspace Configuration & Data (Strict Multi-Tenant Isolation & RBAC)
     match /workspaces/{workspaceId} {
       allow read, write: if false;

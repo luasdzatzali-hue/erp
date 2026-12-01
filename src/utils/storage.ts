@@ -6,12 +6,10 @@ import {
   SkuWip,
   WipMaterial,
   WipRecipe,
-  WipRecipeItem,
   ProductionMachine,
   WipTank,
   CartonProductionLog,
   TankTransferLog,
-  ProductionStopLog,
   UserRole,
   RegisteredOperator,
   RegisteredManagement,
@@ -19,8 +17,6 @@ import {
   StorageLocation,
   PalletAllocation,
   PalletInventoryLot,
-  ZakReceiptBreakdown,
-  MaterialStockAdjustment,
   ProductionLine,
   LineStockBalance,
   AuditLogEntry
@@ -1865,6 +1861,9 @@ export function getMaterialPalletInventory(
           initialKg: parseFloat(initialKg.toFixed(4)),
           remainingKg: parseFloat(remainingKg.toFixed(4)),
           location: r.location,
+          lineId: (r as any).lineId || r.targetLineId,
+          lineName: (r as any).lineName,
+          binCode: (r as any).binCode,
           batchLotNumber: r.batchLotNumber
         });
       });
@@ -1900,6 +1899,9 @@ export function getMaterialPalletInventory(
         initialKg: parseFloat(r.receivedQty.toFixed(4)),
         remainingKg: parseFloat(remainingKg.toFixed(4)),
         location: r.location,
+        lineId: (r as any).lineId || r.targetLineId,
+        lineName: (r as any).lineName,
+        binCode: (r as any).binCode,
         batchLotNumber: r.batchLotNumber
       });
     }

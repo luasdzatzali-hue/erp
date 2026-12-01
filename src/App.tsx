@@ -1,6 +1,7 @@
 import { Toaster } from 'sonner';
 import { Analytics } from '@vercel/analytics/react';
 import { useErp } from './context/ErpContext';
+import { LoginScreen } from './components/LoginScreen';
 import { AuthRoute } from './components/layout/AuthRoute';
 import { StationMonitorRoute } from './components/layout/StationMonitorRoute';
 import { WorkspaceShell } from './components/layout/WorkspaceShell';
@@ -11,8 +12,12 @@ export default function App() {
 
   return (
     <>
-      {!state.isAuthenticated || setupStatus !== 'ready' ? (
-        <AuthRoute />
+      {!state.isAuthenticated ? (
+        setupStatus === 'needs_setup' ? (
+          <AuthRoute />
+        ) : (
+          <LoginScreen />
+        )
       ) : erp.activeStation ? (
         <StationMonitorRoute />
       ) : (
