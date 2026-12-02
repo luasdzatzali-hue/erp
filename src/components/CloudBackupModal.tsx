@@ -13,6 +13,7 @@ import {
   RefreshCw
 } from 'lucide-react';
 import { AppState } from '../types';
+import { useCloudBackupActions } from '../hooks/useCloudBackupActions';
 
 interface CloudBackupModalProps {
   isOpen: boolean;
@@ -30,185 +31,22 @@ export const CloudBackupModal: React.FC<CloudBackupModalProps> = ({
   showToast
 }) => {
   const [activeTab, setActiveTab] = useState<'export' | 'recommendations' | 'restore'>('export');
-  const [backupScope, setBackupScope] = useState<'all' | 'master_bom' | 'transactions'>('all');
-  const [encryptWithPin, setEncryptWithPin] = useState(false);
-  const [customPassphrase, setCustomPassphrase] = useState('');
-  const [restoreFileText, setRestoreFileText] = useState('');
-  const [restorePreview, setRestorePreview] = useState<any>(null);
+  const {
+    backupScope,
+    setBackupScope,
+    encryptWithPin,
+    setEncryptWithPin,
+    customPassphrase,
+    setCustomPassphrase,
+    restorePreview,
+    isProcessing,
+    handleDownloadForDrive,
+    handleOpenGoogleDrive,
+    handleFileUpload,
+    handleExecuteRestore
+  } = useCloudBackupActions({ state, onRestoreState, onClose, showToast });
 
   if (!isOpen) return null;
-
-  // Generate Backup Data Object based on scope
-  const generateBackupPayload = () => {
-    const timestamp = new Date().toISOString();
-    const dateFormatted = timestamp.slice(0, 10);
-
-    let dataToExport: any = {};
-    if (backupScope === 'all') {
-      dataToExport = {
-        meta: {
-          system: 'ProdTrack Industrial MES',
-          version: '7.0',
-          scope: 'ALL_DATA',
-          exportedAt: timestamp,
-          exporterRole: 'Administrator',
-          isEncrypted: encryptWithPin
-        },
-        master: state.master,
-        transactions: state.transactions,
-        tank: state.tank
-      };
-    } else if (backupScope === 'master_bom') {
-      dataToExport = {
-        meta: {
-          system: 'ProdTrack Industrial MES',
-          version: '7.0',
-          scope: 'MASTER_AND_BOM_HIERARCHY',
-          exportedAt: timestamp,
-          exporterRole: 'Administrator',
-          isEncrypted: encryptWithPin
-        },
-        master: state.master
-      };
-    } else {
-      dataToExport = {
-        meta: {
-          system: 'ProdTrack Industrial MES',
-          version: '7.0',
-          scope: 'TRANSACTION_HISTORIES',
-          exportedAt: timestamp,
-          exporterRole: 'Administrator',
-          isEncrypted: encryptWithPin
-        },
-        transactions: state.transactions,
-        tank: state.tank
-      };
-    }
-
-    return {
-      payload: dataToExport,
-      filename: `ProdTrack_${backupScope.toUpperCase()}_${dateFormatted}.json`
-    };
-  };
-
-  // Trigger JSON download for Google Drive or Local Cloud Sync
-  const handleDownloadForDrive = () => {
-    const { payload, filename } = generateBackupPayload();
-    let contentString = JSON.stringify(payload, null, 2);
-
-    if (encryptWithPin) {
-      const key = customPassphrase.trim();
-      if (key.length < 8) {
-        showToast('Masukkan kunci sandi enkripsi minimal 8 karakter terlebih dahulu.', true);
-        return;
-      }
-      // Encode with base64 signature & encryption wrapper
-      const encryptedWrapper = {
-        isEncrypted: true,
-        cipherHeader: 'AES-GCM-SIMULATED-AUTH-V1',
-        timestamp: new Date().toISOString(),
-        saltHint: 'ProdTrack-Industrial-KMS',
-        data: btoa(unescape(encodeURIComponent(contentString + `\n//KEY_VERIFY:${key}`)))
-      };
-      contentString = JSON.stringify(encryptedWrapper, null, 2);
-    }
-
-    const dataUri = 'data:application/json;charset=utf-8,' + encodeURIComponent(contentString);
-    const downloadLink = document.createElement('a');
-    downloadLink.setAttribute('href', dataUri);
-    downloadLink.setAttribute('download', filename);
-    document.body.appendChild(downloadLink);
-    downloadLink.click();
-    downloadLink.remove();
-
-    showToast(`File backup "${filename}" berhasil dibuat untuk Google Drive & Cloud`);
-  };
-
-  // Open Google Drive in new window for direct upload
-  const handleOpenGoogleDrive = () => {
-    handleDownloadForDrive();
-    const driveUrl = 'https://drive.google.com/drive/my-drive';
-    window.open(driveUrl, '_blank', 'noopener,noreferrer');
-    showToast('File diunduh. Silakan simpan / seret file ke folder Google Drive perusahaan Anda');
-  };
-
-  // Handle File Upload for Restore
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      try {
-        const text = event.target?.result as string;
-        setRestoreFileText(text);
-        const parsed = JSON.parse(text);
-
-        if (parsed.isEncrypted && parsed.data) {
-          setRestorePreview({
-            isEncrypted: true,
-            cipherHeader: parsed.cipherHeader,
-            timestamp: parsed.timestamp
-          });
-        } else {
-          setRestorePreview({
-            scope: parsed.meta?.scope || 'UNKNOWN',
-            exportedAt: parsed.meta?.exportedAt || 'UNKNOWN',
-            materialsCount: parsed.master?.materials?.length || 0,
-            skusCount: parsed.master?.skus?.length || 0,
-            wipsCount: parsed.master?.wips?.length || 0,
-            requestsCount: parsed.transactions?.requests?.length || 0,
-            receiptsCount: parsed.transactions?.receipts?.length || 0,
-            usagesCount: parsed.transactions?.usages?.length || 0
-          });
-        }
-      } catch (err) {
-        showToast('Format file JSON tidak valid atau rusak', true);
-      }
-    };
-    reader.readAsText(file);
-  };
-
-  // Execute Restore
-  const handleExecuteRestore = () => {
-    if (!restoreFileText) {
-      showToast('Pilih file cadangan terlebih dahulu', true);
-      return;
-    }
-
-    try {
-      let parsed = JSON.parse(restoreFileText);
-
-      if (parsed.isEncrypted) {
-        const key = customPassphrase.trim();
-        if (!key) {
-          showToast('Masukkan kunci sandi dekripsi terlebih dahulu!', true);
-          return;
-        }
-        const decoded = decodeURIComponent(escape(atob(parsed.data)));
-        if (!decoded.includes(`//KEY_VERIFY:${key}`)) {
-          showToast('Kunci sandi dekripsi salah!', true);
-          return;
-        }
-        const cleanJson = decoded.split('\n//KEY_VERIFY:')[0];
-        parsed = JSON.parse(cleanJson);
-      }
-
-      // Restore data into current state
-      const newState: AppState = {
-        ...state,
-        master: parsed.master || state.master,
-        transactions: parsed.transactions || state.transactions,
-        tank: parsed.tank || state.tank
-      };
-
-      onRestoreState(newState);
-      onClose();
-      showToast('Data sistem berhasil dipulihkan dari cadangan Cloud / Drive!');
-    } catch (err) {
-      showToast('Gagal memulihkan data: Format atau kunci tidak cocok', true);
-    }
-  };
 
   return (
     <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
@@ -324,7 +162,7 @@ export const CloudBackupModal: React.FC<CloudBackupModalProps> = ({
                   <div>
                     <span className="font-semibold text-ink-primary block">Enkripsi Berkas Sensitif (Proteksi Sandi)</span>
                     <span className="text-[10px] text-ink-secondary">
-                      Direkomendasikan untuk formula rahasia dagang KITE agar tidak bisa dibaca tanpa PIN
+                      AES-GCM 256-bit dengan kunci turunan PBKDF2-SHA256. Kunci tidak pernah disimpan di file.
                     </span>
                   </div>
                 </div>
@@ -382,16 +220,18 @@ export const CloudBackupModal: React.FC<CloudBackupModalProps> = ({
               <button
                 type="button"
                 onClick={handleDownloadForDrive}
-                className="py-3 px-4 bg-elevated hover:bg-accent border border-border-strong text-ink-primary font-semibold rounded-xl text-xs flex items-center justify-center space-x-2 transition active:scale-95 shadow-md"
+                disabled={isProcessing}
+                className="py-3 px-4 bg-elevated hover:bg-accent border border-border-strong text-ink-primary font-semibold rounded-xl text-xs flex items-center justify-center space-x-2 transition active:scale-95 shadow-md disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <Download className="w-4 h-4 text-brand" />
-                <span>Unduh File Format Google Drive (.json)</span>
+                <span>{isProcessing ? 'Mengenkripsi…' : 'Unduh File Format Google Drive (.json)'}</span>
               </button>
 
               <button
                 type="button"
                 onClick={handleOpenGoogleDrive}
-                className="py-3 px-4 bg-gradient-to-r from-blue-600 to-cyan-600 hover:from-blue-500 hover:to-cyan-500 text-white font-semibold rounded-xl text-xs flex items-center justify-center space-x-2 transition active:scale-95 shadow-lg shadow-blue-600/20"
+                disabled={isProcessing}
+                className="py-3 px-4 bg-gradient-to-r from-blue-600 to-cyan-600 hover:from-blue-500 hover:to-cyan-500 text-white font-semibold rounded-xl text-xs flex items-center justify-center space-x-2 transition active:scale-95 shadow-lg shadow-blue-600/20 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <ExternalLink className="w-4 h-4" />
                 <span>Unduh & Buka Google Drive (Upload)</span>
@@ -488,15 +328,25 @@ export const CloudBackupModal: React.FC<CloudBackupModalProps> = ({
 
                 {restorePreview.isEncrypted ? (
                   <div className="p-2.5 bg-amber-500/10 border border-amber-500/30 rounded-lg text-ink-amber space-y-2">
-                    <span className="font-semibold block">Berkas Terenkripsi!</span>
+                    <span className="font-semibold block">
+                      {restorePreview.isLegacySimulated
+                        ? 'Berkas backup lama (belum terenkripsi nyata)'
+                        : 'Berkas terenkripsi AES-GCM 256-bit'}
+                    </span>
+                    {restorePreview.isLegacySimulated && (
+                      <p className="text-[10px] leading-relaxed text-ink-rose">
+                        File ini hanya di-encode base64 dan kuncinya tertanam di dalam file. Setelah dipulihkan,
+                        buat backup baru agar data benar-benar terenkripsi.
+                      </p>
+                    )}
                     <label className="block text-[10px] text-ink-secondary">
-                      Masukkan Kunci Sandi / PIN Administrator untuk membuka data:
+                      Masukkan kunci sandi yang dipakai saat membuat backup:
                     </label>
                     <input
                       type="password"
                       value={customPassphrase}
                       onChange={(e) => setCustomPassphrase(e.target.value)}
-                      placeholder="Masukkan PIN / Passphrase"
+                      placeholder="Masukkan Passphrase"
                       className="w-full bg-surface border border-border-strong rounded-lg px-3 py-1.5 text-xs text-ink-primary font-mono"
                     />
                   </div>
@@ -515,10 +365,11 @@ export const CloudBackupModal: React.FC<CloudBackupModalProps> = ({
                   <button
                     type="button"
                     onClick={handleExecuteRestore}
-                    className="w-full py-2.5 bg-purple-600 hover:bg-purple-500 text-white font-bold rounded-xl text-xs transition active:scale-95 shadow-lg shadow-purple-600/30 flex items-center justify-center space-x-2"
+                    disabled={isProcessing}
+                    className="w-full py-2.5 bg-purple-600 hover:bg-purple-500 text-white font-bold rounded-xl text-xs transition active:scale-95 shadow-lg shadow-purple-600/30 flex items-center justify-center space-x-2 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    <RefreshCw className="w-4 h-4" />
-                    <span>Konfirmasi Pulihkan Data ke Sistem ProdTrack</span>
+                    <RefreshCw className={`w-4 h-4 ${isProcessing ? 'animate-spin' : ''}`} />
+                    <span>{isProcessing ? 'Mendekripsi…' : 'Konfirmasi Pulihkan Data ke Sistem ProdTrack'}</span>
                   </button>
                 </div>
               </div>

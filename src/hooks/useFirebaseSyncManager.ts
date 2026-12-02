@@ -23,6 +23,7 @@ import {
   setOfflineQueueOnlineOverride,
   subscribeOfflineQueue
 } from '../utils/offlineQueue';
+import { buildOfflineFlushNotices } from '../utils/offlineQueueNotices';
 import {
   auth,
   AuthErrorDetail,
@@ -1265,12 +1266,8 @@ export function useFirebaseSyncManager({
         flushAutoCartonBuffer();
         await flushPendingCloudWrites();
         const result = await flushOfflineQueue(executeQueuedOfflineItem, { force: true });
-        if (result.flushedCount > 0) {
-          showToast(`${result.flushedCount} transaksi antrean offline berhasil disinkronkan ke Cloud.`);
-        } else if (!options?.silentIfEmpty && result.remainingCount === 0) {
-          showToast('Semua data sudah tersinkronisasi penuh dengan Cloud Firestore.');
-        } else if (!options?.silentIfEmpty && result.remainingCount > 0 && !result.pausedByQuota) {
-          showToast(`Masih tersisa ${result.remainingCount} antrean menunggu koneksi stabil.`, true);
+        for (const notice of buildOfflineFlushNotices(result, options?.silentIfEmpty)) {
+          showToast(notice.message, notice.isError);
         }
       } finally {
         setIsSyncingCloud(false);

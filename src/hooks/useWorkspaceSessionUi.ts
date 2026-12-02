@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+﻿import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
   AdminGoogleUser,
@@ -16,11 +16,10 @@ import {
 import { auth } from '../utils/firebaseSync';
 import {
   createSecurityAuditEntry,
-  hashPasswordSlow,
   normalizeEmail,
-  sanitizeTextInput,
-  validatePasswordStrength
+  sanitizeTextInput
 } from '../utils/security';
+import { useAdminPinMigration } from './useAdminPinMigration';
 import { resolveEffectiveRole } from '../utils/roleAccess';
 import { parseRequestSlipQrHash, RequestSlipDeepLinkData } from '../utils/requestSlipPdf';
 import type { BomPopupAction, BomPopupContext } from '../components/BomActionPopupModal';
@@ -145,14 +144,14 @@ export const CONTACT_PROJECT_TYPE_OPTIONS = [
 
 export const VIEW_TITLES: Record<AppState['currentTab'], string> = {
   'admin-portal': 'Portal Alur Kerja Operasional Administrator',
-  master: 'Tahap 01 · Konfigurasi Master BOM, Resep, Mesin & Tangki',
-  'weekly-planning': 'Tahap 02 · Penentuan Planning Produksi Mingguan',
-  permintaan: 'Tahap 03 · Permintaan Material GDRM & Formulasi',
-  penerimaan: 'Tahap 04 · Log Inbound & Pelacakan FIFO',
+  master: 'Tahap 01 Â· Konfigurasi Master BOM, Resep, Mesin & Tangki',
+  'weekly-planning': 'Tahap 02 Â· Penentuan Planning Produksi Mingguan',
+  permintaan: 'Tahap 03 Â· Permintaan Material GDRM & Formulasi',
+  penerimaan: 'Tahap 04 Â· Log Inbound & Pelacakan FIFO',
   'stock-onhand': 'Saldo Stok On-Hand per Area & Lini',
-  pemakaian: 'Tahap 05 · Pembuatan Work Order WIP & Batch Resep',
-  'tank-monitoring': 'Tahap 06 · Transfer WIP ke Storage & Tangki Holding',
-  dashboard: 'Tahap 07 · Manufacturing Control Room & Eksekusi Lini',
+  pemakaian: 'Tahap 05 Â· Pembuatan Work Order WIP & Batch Resep',
+  'tank-monitoring': 'Tahap 06 Â· Transfer WIP ke Storage & Tangki Holding',
+  dashboard: 'Tahap 07 Â· Manufacturing Control Room & Eksekusi Lini',
   'shift-summary': 'Ringkasan Produksi Shift (Output, SBL & Konsumsi Material)',
   'bom-calculator': 'Kalkulator Kebutuhan Produksi & Formulasi BOM',
   reports: 'Laporan Saldo Stock Aktual Shift (PDF Landscape)',
@@ -648,7 +647,7 @@ export function useWorkspaceSessionUi({
         }
 
         if (resolved.isOfflinePinAdmin && (role === 'ADMINISTRATOR' || role === 'OFFLINE_PIN_ADMIN')) {
-          showToast('Mode PIN Lokal aktif — perubahan Master tidak tersimpan ke Cloud');
+          showToast('Mode PIN Lokal aktif â€” perubahan Master tidak tersimpan ke Cloud');
         } else if (finalRole === 'ADMINISTRATOR') {
           showToast('Berhasil masuk sebagai Administrator (Akses Penuh)');
         }
@@ -880,28 +879,7 @@ export function useWorkspaceSessionUi({
     });
   }, [setState]);
 
-  const handleChangePin = useCallback(
-    async (newPin: string) => {
-      const check = validatePasswordStrength(newPin);
-      if (!check.isValid) {
-        showToast(check.message || 'PIN/Password minimal 8 karakter.', true);
-        return;
-      }
-      const hashed = await hashPasswordSlow(newPin);
-      const audit = createSecurityAuditEntry({
-        eventType: 'PASSWORD_CHANGE',
-        userEmail: stateRef.current.currentAdminUser?.email || auth.currentUser?.email || 'admin',
-        role: 'ADMINISTRATOR',
-        notes: 'PIN/Password Administrator diperbarui (PBKDF2-SHA256)'
-      });
-      setState(prev => ({
-        ...prev,
-        adminPin: hashed,
-        securityLogs: [audit, ...(prev.securityLogs || [])].slice(0, 100)
-      }));
-    },
-    [setState, showToast, stateRef]
-  );
+  const { handleChangePin } = useAdminPinMigration({ adminPin: state.adminPin, setState, showToast, stateRef });
 
   const handleAddAdminEmail = useCallback(
     (email: string) => {

@@ -3,6 +3,9 @@ import { SecurityAuditLog, UserRole } from '../types';
 const PBKDF2_PREFIX = 'pbkdf2_sha256';
 const PBKDF2_ITERATIONS = 210000;
 
+/** PIN default yang dulu ikut ter-ship di state awal. Wajib dianggap tidak valid. */
+export const LEGACY_DEFAULT_ADMIN_PIN = '12345678';
+
 const COMMON_BREACHED_PASSWORDS = new Set([
   'password',
   'password123',
@@ -53,6 +56,11 @@ export function isHashedSecret(value?: string | null): boolean {
   return typeof value === 'string' && value.startsWith(`${PBKDF2_PREFIX}$`);
 }
 
+/** Nilai secret lama (plaintext) yang harus dimigrasikan ke PBKDF2. */
+export function isLegacyPlaintextSecret(value?: string | null): boolean {
+  return typeof value === 'string' && value.trim().length > 0 && !isHashedSecret(value);
+}
+
 export async function hashPasswordSlow(password: string): Promise<string> {
   const clean = password.trim();
   if (typeof window !== 'undefined' && window.crypto?.subtle) {
@@ -85,42 +93,39 @@ export async function hashPasswordSlow(password: string): Promise<string> {
 export async function verifyPasswordSlow(input: string, stored: string): Promise<boolean> {
   const cleanInput = input.trim();
   if (!cleanInput || !stored) return false;
+  // Hanya hash PBKDF2 yang diterima; plaintext legacy dimigrasikan saat load state.
+  if (!isHashedSecret(stored)) return false;
 
-  if (isHashedSecret(stored)) {
-    const parts = stored.split('$');
-    if (parts.length !== 4) return false;
-    const iterations = Number(parts[1]);
-    const saltHex = parts[2];
-    const expectedHashHex = parts[3];
-    if (!Number.isFinite(iterations) || iterations < 10000 || !saltHex || !expectedHashHex) {
-      return false;
-    }
-
-    const enc = new TextEncoder();
-    const keyMaterial = await window.crypto.subtle.importKey(
-      'raw',
-      enc.encode(cleanInput),
-      'PBKDF2',
-      false,
-      ['deriveBits']
-    );
-    const salt = hexToBytes(saltHex);
-    const derived = await window.crypto.subtle.deriveBits(
-      {
-        name: 'PBKDF2',
-        salt: salt.buffer as ArrayBuffer,
-        iterations,
-        hash: 'SHA-256'
-      },
-      keyMaterial,
-      256
-    );
-    const actualHex = bytesToHex(new Uint8Array(derived));
-    return constantTimeEqual(actualHex, expectedHashHex);
+  const parts = stored.split('$');
+  if (parts.length !== 4) return false;
+  const iterations = Number(parts[1]);
+  const saltHex = parts[2];
+  const expectedHashHex = parts[3];
+  if (!Number.isFinite(iterations) || iterations < 10000 || !saltHex || !expectedHashHex) {
+    return false;
   }
 
-  // Legacy plaintext compatibility with constant-time comparison
-  return constantTimeEqual(cleanInput, stored);
+  const enc = new TextEncoder();
+  const keyMaterial = await window.crypto.subtle.importKey(
+    'raw',
+    enc.encode(cleanInput),
+    'PBKDF2',
+    false,
+    ['deriveBits']
+  );
+  const salt = hexToBytes(saltHex);
+  const derived = await window.crypto.subtle.deriveBits(
+    {
+      name: 'PBKDF2',
+      salt: salt.buffer as ArrayBuffer,
+      iterations,
+      hash: 'SHA-256'
+    },
+    keyMaterial,
+    256
+  );
+  const actualHex = bytesToHex(new Uint8Array(derived));
+  return constantTimeEqual(actualHex, expectedHashHex);
 }
 
 export function validatePasswordStrength(pwd: string): { isValid: boolean; message?: string } {

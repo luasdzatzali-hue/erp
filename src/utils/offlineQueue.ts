@@ -1,43 +1,32 @@
-export type OfflineQueueItemType =
-  | 'TX_APPEND'
-  | 'TX_UPDATE'
-  | 'OEE_SNAPSHOT'
-  | 'AUDIT_LOG'
-  | 'IIOT_TELEMETRY'
-  | 'TANK_HANDOVER'
-  | 'SECTION_SYNC';
+import { pushOfflineDeadLetter } from './offlineDeadLetter';
+import { readQueueFromStorage, writeQueueToStorage } from './offlineQueueStorage';
+import {
+  MAX_OFFLINE_QUEUE_ATTEMPTS,
+  MAX_QUEUE_SIZE,
+  OfflineFlushOutcome,
+  OfflineQueueItem,
+  OfflineQueueItemType,
+  OfflineQueueStatus
+} from './offlineQueueTypes';
 
-export interface OfflineQueueItem {
-  id: string;
-  type: OfflineQueueItemType;
-  workspaceId: string;
-  payload: Record<string, unknown>;
-  createdAt: string;
-  attempts: number;
-  nextRetryAt: number;
-  lastError?: string;
-  dedupeKey?: string;
-}
+export type {
+  OfflineDeadLetterItem,
+  OfflineFlushOutcome,
+  OfflineQueueItem,
+  OfflineQueueItemType,
+  OfflineQueueStatus
+} from './offlineQueueTypes';
+export {
+  MAX_OFFLINE_QUEUE_ATTEMPTS,
+  MAX_QUEUE_SIZE,
+  OFFLINE_DEAD_LETTER_STORAGE_KEY,
+  OFFLINE_SYNC_QUEUE_STORAGE_KEY
+} from './offlineQueueTypes';
+export { clearOfflineDeadLetters, getOfflineDeadLetters } from './offlineDeadLetter';
 
-export interface OfflineQueueStatus {
-  isOnline: boolean;
-  pendingCount: number;
-  isFlushing: boolean;
-  lastSyncedAt: string | null;
-  lastError: string | null;
-  nextRetryAt: number | null;
-}
-
-export type OfflineFlushOutcome = 'ok' | 'retry' | 'quota_paused' | 'drop';
-
-export const OFFLINE_SYNC_QUEUE_STORAGE_KEY = 'prodtrack_offline_sync_queue_v1';
-const OFFLINE_IDB_NAME = 'prodtrack_mes_offline_db';
-const OFFLINE_IDB_STORE = 'sync_queue';
-const MAX_QUEUE_SIZE = 500;
 const BASE_BACKOFF_MS = 1000;
 const MAX_BACKOFF_MS = 60000;
 
-let inMemoryQueueFallback: OfflineQueueItem[] = [];
 let currentIsFlushing = false;
 let currentLastSyncedAt: string | null = null;
 let currentLastError: string | null = null;
@@ -80,74 +69,6 @@ export function isNetworkOrOfflineError(error: unknown): boolean {
     msg.includes('timeout') ||
     msg.includes('timed out')
   );
-}
-
-function readQueueFromStorage(): OfflineQueueItem[] {
-  if (typeof localStorage === 'undefined') {
-    return [...inMemoryQueueFallback];
-  }
-  try {
-    const raw = localStorage.getItem(OFFLINE_SYNC_QUEUE_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
-      (it): it is OfflineQueueItem =>
-        Boolean(it && typeof it === 'object' && typeof it.id === 'string' && typeof it.type === 'string')
-    );
-  } catch {
-    return [...inMemoryQueueFallback];
-  }
-}
-
-function writeQueueToStorage(items: OfflineQueueItem[]): void {
-  const bounded = items.slice(-MAX_QUEUE_SIZE);
-  inMemoryQueueFallback = [...bounded];
-  if (typeof localStorage !== 'undefined') {
-    try {
-      localStorage.setItem(OFFLINE_SYNC_QUEUE_STORAGE_KEY, JSON.stringify(bounded));
-    } catch {
-      // Ignore storage quota issues; keep in-memory fallback
-    }
-  }
-  void mirrorQueueToIndexedDb(bounded);
-}
-
-async function mirrorQueueToIndexedDb(items: OfflineQueueItem[]): Promise<void> {
-  if (typeof indexedDB === 'undefined') return;
-  try {
-    await new Promise<void>(resolve => {
-      const req = indexedDB.open(OFFLINE_IDB_NAME, 1);
-      req.onupgradeneeded = () => {
-        const db = req.result;
-        if (!db.objectStoreNames.contains(OFFLINE_IDB_STORE)) {
-          db.createObjectStore(OFFLINE_IDB_STORE, { keyPath: 'id' });
-        }
-      };
-      req.onsuccess = () => {
-        try {
-          const db = req.result;
-          const tx = db.transaction(OFFLINE_IDB_STORE, 'readwrite');
-          const store = tx.objectStore(OFFLINE_IDB_STORE);
-          store.clear();
-          items.forEach(item => store.put(item));
-          tx.oncomplete = () => {
-            db.close();
-            resolve();
-          };
-          tx.onerror = () => {
-            db.close();
-            resolve();
-          };
-        } catch {
-          resolve();
-        }
-      };
-      req.onerror = () => resolve();
-    });
-  } catch {
-    // IndexedDB is a durability mirror; localStorage & memory already hold the queue
-  }
 }
 
 export function getOfflineQueueItems(): OfflineQueueItem[] {
@@ -233,6 +154,18 @@ export function enqueueOfflineSyncItem(params: {
   }
 
   items.push(item);
+
+  // Antrean penuh: item tertua diarsipkan ke dead-letter, bukan dibuang diam-diam.
+  if (items.length > MAX_QUEUE_SIZE) {
+    const overflow = items.splice(0, items.length - MAX_QUEUE_SIZE);
+    overflow.forEach(dropped =>
+      pushOfflineDeadLetter(
+        dropped,
+        `Antrean penuh (${MAX_QUEUE_SIZE} item); item tertua diarsipkan ke dead-letter.`
+      )
+    );
+  }
+
   writeQueueToStorage(items);
   notifyStatusListeners();
   return item;
@@ -257,25 +190,32 @@ export async function flushOfflineQueue(
   flushedCount: number;
   remainingCount: number;
   pausedByQuota: boolean;
+  deadLetteredCount: number;
 }> {
   if (currentIsFlushing) {
     const remaining = readQueueFromStorage().length;
-    return { flushedCount: 0, remainingCount: remaining, pausedByQuota: false };
+    return { flushedCount: 0, remainingCount: remaining, pausedByQuota: false, deadLetteredCount: 0 };
   }
 
   const initialItems = readQueueFromStorage();
   if (initialItems.length === 0) {
-    return { flushedCount: 0, remainingCount: 0, pausedByQuota: false };
+    return { flushedCount: 0, remainingCount: 0, pausedByQuota: false, deadLetteredCount: 0 };
   }
 
   if (!getBrowserOnlineStatus() || !currentIsOnline) {
-    return { flushedCount: 0, remainingCount: initialItems.length, pausedByQuota: false };
+    return {
+      flushedCount: 0,
+      remainingCount: initialItems.length,
+      pausedByQuota: false,
+      deadLetteredCount: 0
+    };
   }
 
   currentIsFlushing = true;
   notifyStatusListeners();
 
   let flushedCount = 0;
+  let deadLetteredCount = 0;
   let pausedByQuota = false;
   const nowMs = options?.nowMs ?? Date.now();
   const workingQueue = [...initialItems];
@@ -289,12 +229,14 @@ export async function flushOfflineQueue(
 
       let outcome: OfflineFlushOutcome = 'retry';
       let errorMsg: string | undefined;
+      let isTransientError = false;
 
       try {
         outcome = await executor(head);
       } catch (err) {
         outcome = 'retry';
         errorMsg = err instanceof Error ? err.message : String(err);
+        isTransientError = isNetworkOrOfflineError(err);
       }
 
       if (outcome === 'ok' || outcome === 'drop') {
@@ -317,12 +259,32 @@ export async function flushOfflineQueue(
 
       // 'retry': apply exponential backoff while preserving FIFO head ordering
       const nextAttempts = (head.attempts || 0) + 1;
+      const failureReason = errorMsg || head.lastError || 'Gagal menjangkau Cloud Firestore';
+
+      // Hanya kegagalan PERMANEN (mis. payload melanggar rules) yang dipindahkan
+      // ke dead-letter. Gangguan jaringan bisa bertahan lebih lama dari N percobaan,
+      // jadi transaksi valid tidak boleh dibuang hanya karena Wi-Fi pabrik buruk.
+      const hasFailureDetail = Boolean(errorMsg || head.lastError);
+      const transientFailure =
+        isTransientError || isNetworkOrOfflineError(failureReason) || !hasFailureDetail;
+      if (!transientFailure && nextAttempts >= MAX_OFFLINE_QUEUE_ATTEMPTS) {
+        pushOfflineDeadLetter(
+          { ...head, attempts: nextAttempts, lastError: failureReason },
+          `Dipindahkan ke dead-letter setelah ${nextAttempts} percobaan: ${failureReason}`
+        );
+        workingQueue.shift();
+        deadLetteredCount += 1;
+        currentLastError = `1 antrean dipindahkan ke dead-letter setelah ${nextAttempts} percobaan.`;
+        writeQueueToStorage(workingQueue);
+        continue;
+      }
+
       const delayMs = computeExponentialBackoffMs(nextAttempts);
       workingQueue[0] = {
         ...head,
         attempts: nextAttempts,
         nextRetryAt: nowMs + delayMs,
-        lastError: errorMsg || head.lastError || 'Gagal menjangkau Cloud Firestore'
+        lastError: failureReason
       };
       currentLastError = workingQueue[0].lastError || null;
       writeQueueToStorage(workingQueue);
@@ -336,6 +298,7 @@ export async function flushOfflineQueue(
   return {
     flushedCount,
     remainingCount: workingQueue.length,
-    pausedByQuota
+    pausedByQuota,
+    deadLetteredCount
   };
 }

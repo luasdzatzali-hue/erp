@@ -1,12 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  clearOfflineDeadLetters,
   clearOfflineQueue,
   computeExponentialBackoffMs,
   enqueueOfflineSyncItem,
   flushOfflineQueue,
+  getOfflineDeadLetters,
   getOfflineQueueItems,
   getOfflineQueueStatus,
   isNetworkOrOfflineError,
+  MAX_OFFLINE_QUEUE_ATTEMPTS,
+  MAX_QUEUE_SIZE,
   OFFLINE_SYNC_QUEUE_STORAGE_KEY,
   setOfflineQueueOnlineOverride
 } from '../offlineQueue';
@@ -48,6 +52,7 @@ describe('offlineQueue (FIFO resilient sync)', () => {
     backingStore = installMockLocalStorage();
     setOfflineQueueOnlineOverride(true);
     clearOfflineQueue();
+    clearOfflineDeadLetters();
   });
 
   it('persists queued items to localStorage and reads them back in FIFO order', () => {
@@ -88,6 +93,22 @@ describe('offlineQueue (FIFO resilient sync)', () => {
     const items = getOfflineQueueItems();
     expect(items).toHaveLength(1);
     expect(items[0].payload).toEqual({ oee: 86.5 });
+  });
+
+  it('archives the oldest item instead of dropping data when the queue is full', () => {
+    for (let i = 0; i <= MAX_QUEUE_SIZE; i++) {
+      enqueueOfflineSyncItem({
+        id: `bulk-${i}`,
+        type: 'TX_APPEND',
+        workspaceId: 'ws-1',
+        payload: { seq: i }
+      });
+    }
+
+    const items = getOfflineQueueItems();
+    expect(items).toHaveLength(MAX_QUEUE_SIZE);
+    expect(items[0].id).toBe('bulk-1');
+    expect(getOfflineDeadLetters().map(d => d.id)).toEqual(['bulk-0']);
   });
 
   it('computes capped exponential backoff delays', () => {
@@ -175,6 +196,61 @@ describe('offlineQueue (FIFO resilient sync)', () => {
     expect(res3.flushedCount).toBe(2);
     expect(res3.remainingCount).toBe(0);
     expect(okOrder).toEqual(['r-1', 'r-2']);
+  });
+
+  it('moves a permanently failing item to dead-letter instead of blocking the queue forever', async () => {
+    enqueueOfflineSyncItem({
+      id: 'poison',
+      type: 'TX_APPEND',
+      workspaceId: 'ws-1',
+      payload: { n: 1 }
+    });
+    enqueueOfflineSyncItem({
+      id: 'good',
+      type: 'TX_APPEND',
+      workspaceId: 'ws-1',
+      payload: { n: 2 }
+    });
+
+    let nowMs = 0;
+    for (let attempt = 0; attempt < MAX_OFFLINE_QUEUE_ATTEMPTS; attempt++) {
+      nowMs += 120_000;
+      await flushOfflineQueue(
+        async item => {
+          if (item.id === 'poison') throw new Error('invalid-argument: payload ditolak permanen');
+          return 'ok';
+        },
+        { force: true, nowMs }
+      );
+    }
+
+    expect(getOfflineQueueItems()).toHaveLength(0);
+    const deadLetters = getOfflineDeadLetters();
+    expect(deadLetters.map(d => d.id)).toEqual(['poison']);
+    expect(deadLetters[0].attempts).toBe(MAX_OFFLINE_QUEUE_ATTEMPTS);
+    expect(deadLetters[0].deadLetterReason).toContain('dead-letter');
+  });
+
+  it('never dead-letters a network failure, no matter how many attempts', async () => {    enqueueOfflineSyncItem({
+      id: 'flaky-wifi',
+      type: 'TX_APPEND',
+      workspaceId: 'ws-1',
+      payload: { n: 1 }
+    });
+
+    let nowMs = 0;
+    for (let attempt = 0; attempt < MAX_OFFLINE_QUEUE_ATTEMPTS * 2; attempt++) {
+      nowMs += 120_000;
+      await flushOfflineQueue(
+        async () => {
+          throw new Error('Failed to get document because the client is offline.');
+        },
+        { force: true, nowMs }
+      );
+    }
+
+    expect(getOfflineQueueItems().map(i => i.id)).toEqual(['flaky-wifi']);
+    expect(getOfflineDeadLetters()).toHaveLength(0);
   });
 
   it('detects common offline and network errors', () => {
