@@ -475,13 +475,13 @@ export const LoginScreen: React.FC = () => {
           </div>
         </div>
 
-        {/* Kartu Autentikasi Putih Terpusat - Desain Portal Mayora */}
+        {/* Kartu Autentikasi Putih Terpusat - Desain Portal MRP */}
         <div className="w-full max-w-[420px] bg-white rounded-2xl shadow-sm border border-slate-200 p-6 sm:p-8 space-y-6">
           {/* Card Header */}
           <div className="space-y-1">
             <div className="flex items-center justify-between">
               <h2 className="text-xl font-bold text-slate-900 tracking-tight">
-                Login Mayora Portal
+                Login MRP Portal
               </h2>
               <ShieldCheck className="w-5 h-5 text-red-600" />
             </div>
@@ -729,7 +729,7 @@ export const LoginScreen: React.FC = () => {
                 <div className="font-bold text-slate-800">IT Plant Support &amp; ERP Helpdesk</div>
                 <div>Ext Pabrik: <span className="font-mono font-semibold text-slate-900">204 / 205</span></div>
                 <div>WhatsApp Support: <span className="font-mono font-semibold text-slate-900">+62 812-3456-7890</span></div>
-                <div>Email: <span className="font-mono text-slate-900">it.plant@mayora.internal</span></div>
+                <div>Email: <span className="font-mono text-slate-900">it.plant@mrp.internal</span></div>
               </div>
               <div className="text-[11px] text-slate-500">
                 Layanan bantuan teknis produksi aktif 24 jam untuk Shift 1, Shift 2, dan Shift 3.
