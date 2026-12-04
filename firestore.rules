@@ -306,6 +306,15 @@ service cloud.firestore {
         data.writtenAt == request.time;
     }
 
+    function isValidStockMovementIndexMeta(data) {
+      return data is map &&
+        data.keys().hasOnly(['backfilledAt', 'updatedAt', 'transactionCount', 'movementCount']) &&
+        (!('backfilledAt' in data) || data.backfilledAt == request.time) &&
+        (!('updatedAt' in data) || data.updatedAt == request.time) &&
+        (!('transactionCount' in data) || (isNum(data.transactionCount) && data.transactionCount >= 0)) &&
+        (!('movementCount' in data) || (isNum(data.movementCount) && data.movementCount >= 0));
+    }
+
     function isValidSblBucket(bucket) {
       return bucket is map &&
         bucket.keys().hasAll(['minutes', 'lossKg']) &&
@@ -1122,50 +1131,49 @@ service cloud.firestore {
         allow delete: if false;
       }
 
-      // 12. Monthly Stock Movement Index (derived from transaction payloads).
+      // 12. Stock movement index (derived from transaction payloads).
       // Sumber kebenaran tetap movement di payload transaksi; indeks ini bisa
       // dibangun ulang via backfill sehingga sengaja immutable.
-      match /movements/{monthKey} {
+      // Koleksi datar: /workspaces/{ws}/stock_movements/{YYYYMM}_{movementId}
+      match /stock_movements/{docId} {
         allow get: if isValidId(workspaceId) &&
-          isValidId(monthKey) &&
           isWorkspaceAuthorized(workspaceId);
         allow list: if isValidId(workspaceId) &&
           isWorkspaceAuthorized(workspaceId) &&
           request.query.limit <= 500;
+        allow create: if isValidId(workspaceId) &&
+          isVerified() &&
+          (
+            isWorkspaceAdmin(workspaceId) ||
+            (isWorkspaceOperator(workspaceId) &&
+              'actorEmail' in incoming().movement &&
+              incoming().movement.actorEmail is string &&
+              incoming().movement.actorEmail.lower() == userEmailLower())
+          ) &&
+          isValidMonthlyMovementDoc(incoming()) &&
+          docId == incoming().monthKey + '_' + incoming().movement.id;
+        // Retry aman: movement identik, hanya writtenAt yang berubah.
+        allow update: if isValidId(workspaceId) &&
+          isWorkspaceAuthorized(workspaceId) &&
+          incoming().movement == existing().movement &&
+          incoming().monthKey == existing().monthKey &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['writtenAt']);
+        // Indeks turunan: admin boleh menghapus entri yatim setelah reset/backfill.
+        allow delete: if isValidId(workspaceId) &&
+          isVerified() &&
+          isWorkspaceAdmin(workspaceId);
+      }
 
-        match /{movementId} {
-          allow get: if isValidId(workspaceId) &&
-            isValidId(monthKey) &&
-            isValidId(movementId) &&
-            isWorkspaceAuthorized(workspaceId);
-          allow list: if isValidId(workspaceId) &&
-            isWorkspaceAuthorized(workspaceId) &&
-            request.query.limit <= 500;
-          allow create: if isValidId(workspaceId) &&
-            isValidId(monthKey) &&
-            monthKey.matches('^[0-9]{6}$') &&
-            isValidId(movementId) &&
-            isVerified() &&
-            (
-              isWorkspaceAdmin(workspaceId) ||
-              (isWorkspaceOperator(workspaceId) &&
-                'actorEmail' in incoming().movement &&
-                incoming().movement.actorEmail is string &&
-                incoming().movement.actorEmail.lower() == userEmailLower())
-            ) &&
-            isValidMonthlyMovementDoc(incoming()) &&
-            incoming().movement.id == movementId &&
-            incoming().monthKey == monthKey;
-          // Retry aman: movement identik, hanya writtenAt yang berubah.
-          allow update: if isValidId(workspaceId) &&
-            isValidId(monthKey) &&
-            isValidId(movementId) &&
-            isWorkspaceAuthorized(workspaceId) &&
-            incoming().movement == existing().movement &&
-            incoming().monthKey == existing().monthKey &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['writtenAt']);
-          allow delete: if false;
-        }
+      // 13. Metadata indeks saldo: penanda backfill terakhir selesai.
+      match /stock_movements_meta/{docId} {
+        allow get, list: if isValidId(workspaceId) &&
+          isWorkspaceAuthorized(workspaceId);
+        allow create, update: if isValidId(workspaceId) &&
+          isVerified() &&
+          isWorkspaceAdmin(workspaceId) &&
+          docId == 'index' &&
+          isValidStockMovementIndexMeta(incoming());
+        allow delete: if false;
       }
     }
   }

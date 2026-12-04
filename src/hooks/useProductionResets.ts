@@ -6,6 +6,7 @@ import {
 } from '../types';
 import { DEFAULT_STATE } from '../utils/storage';
 import { deleteTransactionsByTypes, WorkspaceTransactionDoc } from '../services/transactionService';
+import { backfillStockMovementIndex } from '../services/stockBalanceService';
 import type { AutoCartonBufferEntry } from './useFirebaseSyncManager';
 
 interface Params {
@@ -30,6 +31,18 @@ export function useProductionResets({
   pendingTxDocsRef,
   showToast
 }: Params) {
+  /**
+   * Indeks saldo adalah turunan: setelah transaksi dihapus, indeks WAJIB
+   * dibangun ulang agar saldo tidak mempertahankan movement yang sudah hilang.
+   */
+  const rebuildStockIndexAfterReset = (
+    workspaceId: string | undefined,
+    master: AppState['master']
+  ) => {
+    if (!workspaceId) return;
+    void backfillStockMovementIndex(workspaceId, master);
+  };
+
   const handleResetAll = () => {
     autoCartonBufferRef.current.clear();
     pendingTxDocsRef.current.clear();
@@ -47,7 +60,11 @@ export function useProductionResets({
         'TANK_LOG',
         'ADJUSTMENT',
         'REJECT_LOG'
-      ]).catch(err => console.error('Reset all transactions cloud error:', err));
+      ])
+        .then(() =>
+          rebuildStockIndexAfterReset(stateRef.current.cloudWorkspaceId, DEFAULT_STATE.master)
+        )
+        .catch(err => console.error('Reset all transactions cloud error:', err));
     }
     setState(prev => ({
       ...DEFAULT_STATE,
@@ -78,9 +95,11 @@ export function useProductionResets({
       cloudAuthRole === 'ADMINISTRATOR' &&
       stateRef.current.cloudWorkspaceId
     ) {
-      void deleteTransactionsByTypes(stateRef.current.cloudWorkspaceId, ['RECEIPT']).catch(err =>
-        console.error('Reset receipts cloud error:', err)
-      );
+      void deleteTransactionsByTypes(stateRef.current.cloudWorkspaceId, ['RECEIPT'])
+        .then(() =>
+          rebuildStockIndexAfterReset(stateRef.current.cloudWorkspaceId, stateRef.current.master)
+        )
+        .catch(err => console.error('Reset receipts cloud error:', err));
     }
     setState(prev => ({
       ...prev,
@@ -115,9 +134,11 @@ export function useProductionResets({
       cloudAuthRole === 'ADMINISTRATOR' &&
       stateRef.current.cloudWorkspaceId
     ) {
-      void deleteTransactionsByTypes(stateRef.current.cloudWorkspaceId, ['USAGE']).catch(err =>
-        console.error('Reset usages cloud error:', err)
-      );
+      void deleteTransactionsByTypes(stateRef.current.cloudWorkspaceId, ['USAGE'])
+        .then(() =>
+          rebuildStockIndexAfterReset(stateRef.current.cloudWorkspaceId, stateRef.current.master)
+        )
+        .catch(err => console.error('Reset usages cloud error:', err));
     }
     setState(prev => ({
       ...prev,

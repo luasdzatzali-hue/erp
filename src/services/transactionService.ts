@@ -289,48 +289,7 @@ export async function updateTransactionDoc(
   }
 }
 
-/**
- * Administrator-only batch deletion of transaction documents (e.g. on category reset).
- */
-export async function deleteTransactionsByTypes(
-  workspaceId: string,
-  types: FirestoreTransactionType[]
-): Promise<number> {
-  if (!auth.currentUser || types.length === 0 || isCloudWritePaused()) return 0;
-  const safeWorkspaceId = sanitizeTransactionId(workspaceId || 'main');
-  const path = `workspaces/${safeWorkspaceId}/transactions`;
-  const typeSet = new Set(types);
-
-  try {
-    // Bounded reads (<= 500) complying with list rule limit
-    const q = query(
-      collection(db, 'workspaces', safeWorkspaceId, 'transactions'),
-      orderBy('timestamp', 'desc'),
-      limit(500)
-    );
-    const snap = await getDocs(q);
-    const matchingDocs = snap.docs.filter(d => {
-      const t = d.data()?.type as FirestoreTransactionType | undefined;
-      return Boolean(t && typeSet.has(t));
-    });
-    if (matchingDocs.length === 0) return 0;
-
-    for (let i = 0; i < matchingDocs.length; i += MIGRATION_BATCH_SIZE) {
-      if (isCloudWritePaused()) break;
-      const chunk = matchingDocs.slice(i, i + MIGRATION_BATCH_SIZE);
-      const batch = writeBatch(db);
-      chunk.forEach(d => batch.delete(d.ref));
-      await runFirestoreWriteWithGuard(() => batch.commit());
-    }
-    return matchingDocs.length;
-  } catch (error) {
-    if (isQuotaExceededError(error)) {
-      tripCloudWriteQuotaPause();
-      return 0;
-    }
-    handleFirestoreError(error, OperationType.DELETE, path);
-  }
-}
+export { deleteTransactionsByTypes } from './transactionDeletionService';
 
 /**
  * Subscribes to the most recent transactions in /workspaces/{workspaceId}/transactions

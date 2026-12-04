@@ -12,7 +12,7 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { AppState } from '../types';
-import { calculateStockBalances } from '../utils/storage';
+import { useStockBalances } from '../hooks/useStockBalances';
 import { resolveEffectiveRole } from '../utils/roleAccess';
 import { SlideOverDrawer } from './ui/SlideOverDrawer';
 
@@ -57,7 +57,7 @@ export const MaterialStockAdjustmentModal: React.FC<MaterialStockAdjustmentModal
   const effectiveRole = resolveEffectiveRole(state);
   const isAdmin = effectiveRole.isAdmin;
 
-  const stockBalances = calculateStockBalances(state);
+  const stockBalances = useStockBalances(state);
 
   // Initialize selected material
   useEffect(() => {

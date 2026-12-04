@@ -81,6 +81,7 @@ import {
 } from '../services/transactionService';
 import { createSecurityAuditEntry, normalizeEmail, sanitizeTextInput } from '../utils/security';
 import { resolveEffectiveRole } from '../utils/roleAccess';
+import { useStockBalanceIndex } from './useStockBalanceIndex';
 
 export interface AutoCartonBufferEntry {
   cartonLog: CartonProductionLog;
@@ -825,6 +826,8 @@ export function useFirebaseSyncManager({
       }
     };
   }, [setupStatus, firebaseUser, cloudAuthRole, state.cloudWorkspaceId, getBufferedAutoTxDocs, setState]);
+
+  useStockBalanceIndex({ enabled: setupStatus === 'ready' && Boolean(firebaseUser) && Boolean(cloudAuthRole), workspaceId: state.cloudWorkspaceId || 'main', isCloudAdmin: effectiveRole.isCloudAdmin, getMaster: () => stateRef.current.master, showToast });
 
   // Attach real-time Firestore listener for /workspaces/{workspaceId}/audit_logs (Admin Only)
   useEffect(() => {

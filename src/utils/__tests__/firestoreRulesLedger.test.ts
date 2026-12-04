@@ -20,12 +20,18 @@ describe('Firestore Sprint 4 — inbound & ledger hardening', () => {
     expect(rulesSource).toContain("data.type != 'ADJUSTMENT' || isValidAdjustmentPayload(data.payload)");
   });
 
-  it('mendefinisikan sub-collection movements/{YYYYMM} dengan validasi movement', () => {
-    expect(rulesSource).toContain('match /movements/{monthKey}');
-    expect(rulesSource).toContain('match /{movementId}');
+  it('mendefinisikan koleksi datar stock_movements/{YYYYMM}_{movementId}', () => {
+    expect(rulesSource).toContain('match /stock_movements/{docId}');
     expect(rulesSource).toContain('function isValidMonthlyMovementDoc(data)');
-    expect(rulesSource).toContain("monthKey.matches('^[0-9]{6}$')");
+    expect(rulesSource).toContain("data.monthKey.matches('^[0-9]{6}$')");
+    expect(rulesSource).toContain("docId == incoming().monthKey + '_' + incoming().movement.id");
     expect(rulesSource).toContain('allow delete: if false;');
+  });
+
+  it('mengunci metadata indeks saldo ke admin dan id "index"', () => {
+    expect(rulesSource).toContain('match /stock_movements_meta/{docId}');
+    expect(rulesSource).toContain('function isValidStockMovementIndexMeta(data)');
+    expect(rulesSource).toContain("docId == 'index'");
   });
 
   it('tidak melemahkan penguncian APPROVED yang sudah ada', () => {

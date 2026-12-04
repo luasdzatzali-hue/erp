@@ -9,7 +9,7 @@ import {
   StorageLocation
 } from '../types';
 import { SlideOverDrawer } from './ui/SlideOverDrawer';
-import { calculateStockBalances } from '../utils/storage';
+import { useStockBalances } from '../hooks/useStockBalances';
 import {
   BomMaterialOption,
   REJECT_CATEGORIES,
@@ -57,7 +57,7 @@ export const MaterialRejectDrawer: React.FC<MaterialRejectDrawerProps> = ({
   recipeId,
   onSubmitReject
 }) => {
-  const stockBalances = useMemo(() => calculateStockBalances(state), [state]);
+  const stockBalances = useStockBalances(state);
 
   const bomOptions = useMemo<BomMaterialOption[]>(() => {
     if (stationType === 'LINE' && skuId) {

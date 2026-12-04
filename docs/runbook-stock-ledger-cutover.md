@@ -1,60 +1,68 @@
-# Runbook Cutover Stock Ledger (Sprint 6)
+# Runbook Saldo Stok dari Indeks Movement
 
-Dokumen operasional untuk mengaktifkan `VITE_USE_STOCK_LEDGER=true` setelah Sprint 1–5.
-**Sumber kebenaran** tetap movement di payload transaksi domain; indeks `movements/{YYYYMM}` adalah turunan yang dapat dibangun ulang.
+Dokumen operasional untuk saldo stok yang dihitung dari **indeks movement lengkap**, bukan dari jendela 500 transaksi terakhir di state lokal.
+**Sumber kebenaran** tetap movement di payload transaksi domain; indeks `stock_movements/{YYYYMM}_{movementId}` adalah turunan yang dapat dibangun ulang kapan saja.
 
-## Status aman saat ini
-- `VITE_USE_STOCK_LEDGER=false` di `.env.example` (default produksi).
-- Adapter on-hand kembali ke derivasi lama jika flag mati, atau jika proyeksi ledger gagal (fail-safe).
-- Rollback satu deploy: set `VITE_USE_STOCK_LEDGER=false` di environment Vercel.
+## 1. Model saldo (berlaku tanpa flag)
 
-## 1. Pra-cutover (staging/preview)
+`calculateStockBalances(state)` kini memilih sumber secara otomatis:
 
-1. Pastikan PR Sprint 1–5 sudah di-merge ke `main` dan CI hijau.
-2. Ambil snapshot data workspace target sebelum perubahan (backup Firestore/export yang dipakai tim ops).
-3. Jalankan backfill murni terhadap state workspace target:
-   - fungsi: `backfillLedgerFromState(state)` dari `src/utils/stockLedgerBackfill.ts`
-   - entry point admin indeks: `persistLedgerBackfill(workspaceId, state)` dari `src/services/stockMovementService.ts`
-4. Verifikasi exit criteria:
-   - `deltaKg = 0` untuk semua baris rekonsiliasi.
-   - Tidak ada duplikasi receipt untuk `requestId` yang sama.
-   - Movement `REJECT` historis tidak dibuat (Q2).
-5. Set env Vercel **Preview/Staging**: `VITE_USE_STOCK_LEDGER=true` (`.env.staging.example`).
-6. Deploy preview dan verifikasi manual:
-   - panel Rekonsiliasi Admin: mismatch = 0 / selisih dapat dijelaskan.
-   - alur `request → receive → usage → on-hand`.
-   - E2E CI hijau (`Asia/Jakarta` + `UTC`).
+1. **Indeks movement lengkap** (`stock_movements`) bila sudah dimuat →
+   `saldo(area) = initialStock(area) + SUM(kontribusi movement)`.
+   Movement `OPENING` dan `ADJUST` diabaikan karena keduanya sudah tercermin pada `master.materials.initialStock*`.
+2. **Derivasi jendela lokal** (`calculateStockBalancesFromWindow`) bila indeks belum ada:
+   offline, workspace baru, atau sebelum backfill selesai.
 
-## 2. Cutover produksi (hanya setelah konfirmasi eksplisit)
+Konsekuensi:
+- `VITE_USE_STOCK_LEDGER` tidak lagi menentukan kebenaran saldo; flag hanya menandai badge FIFO di header.
+- Saldo tidak lagi melenceng setelah workspace melewati 500 transaksi, karena movement lama dibaca dari indeks, bukan dari state.
+- Transaksi lokal yang belum terindeks ditambahkan sebagai overlay (idempoten per `idempotencyKey`), jadi saldo tetap langsung berubah setelah operator menyimpan transaksi.
 
-1. Konfirmasi tertulis: snapshot ada, staging hijau, delta 0.
-2. Set env Vercel **Production**: `VITE_USE_STOCK_LEDGER=true`.
-3. Deploy produksi dari `main`.
-4. Pantau 15–30 menit pertama:
-   - Vercel Analytics/Web Vitals (PR analytics).
-   - error browser/console dari operator gudang.
-   - kuota/paused write Firestore (`firebaseQuotaGuard`).
-   - panel Rekonsiliasi: mismatch baru.
+## 2. Struktur Firestore
 
-## 3. Rollback (satu deploy)
+| Path | Isi | Aturan |
+| --- | --- | --- |
+| `workspaces/{ws}/stock_movements/{YYYYMM}_{movementId}` | `{ movement, monthKey, writtenAt }` | create oleh admin/operator pemilik `actorEmail`; update hanya `writtenAt`; delete ditolak |
+| `workspaces/{ws}/stock_movements_meta/index` | `{ backfilledAt, updatedAt, transactionCount, movementCount }` | create/update hanya admin; delete ditolak |
 
-Gunakan bila mismatch tak terjelaskan, error meningkat, atau kuota Firestore terganggu.
+Koleksi sengaja **datar**. Path bertingkat `movements/{YYYYMM}/{id}` menghasilkan 5 segmen dan bukan referensi dokumen Firestore yang valid, sehingga penulisan indeks lama gagal tanpa suara.
 
-1. Set Vercel Production: `VITE_USE_STOCK_LEDGER=false`.
-2. Redeploy.
-3. Konfirmasi UI kembali ke derivasi lama; transaksi domain tetap utuh karena movement tetap ditulis di payload transaksi.
-4. Jangan hapus indeks `movements/{YYYYMM}`; turunan bisa dibangun ulang.
+## 3. Pemuatan otomatis (runtime)
 
-## 4. Monitoring pasca-cutover
+Saat workspace siap dan user login:
+
+1. `loadStockBalanceIndex(workspaceId)` membaca `stock_movements_meta/index`.
+2. Meta ada → seluruh halaman `stock_movements` dimuat (400 dokumen/halaman) dan indeks di memori didaftarkan. UI otomatis menghitung ulang saldo.
+3. Meta tidak ada → saldo memakai jendela lokal, lalu:
+   - **admin**: backfill otomatis dari **seluruh** riwayat `transactions`, menulis indeks + meta, dan menampilkan toast hasilnya;
+   - **operator**: toast peringatan agar admin membangun indeks.
+
+Backfill hanya berjalan sekali per workspace (meta doc jadi penanda). Gagal jaringan/kutipan tidak menghapus saldo: aplikasi tetap memakai jendela lokal.
+
+## 4. Backfill manual (bila perlu)
+
+1. Login sebagai admin workspace target.
+2. Jalankan `backfillStockMovementIndex(workspaceId, state.master)` dari `src/services/stockBalanceService.ts` (dipanggil otomatis oleh runtime; bisa juga dari console/dev tooling).
+3. Verifikasi hasil:
+   - `movementCount` pada meta > 0 dan konsisten dengan jumlah carrier transaksi.
+   - Saldo beberapa material kunci sama dengan hitungan manual sebelum/sesudah.
+   - `deltaKg = 0` pada panel rekonsiliasi admin.
+
+## 5. Rollback
+
+1. Tidak ada flag yang perlu dimatikan: hapus/ubah tidak diperlukan.
+2. Untuk kembali sementara ke derivasi jendela, kosongkan indeks di memori (reload halaman) atau hapus `stock_movements_meta/index` — saldo langsung memakai jendela lokal.
+3. **Jangan** menghapus koleksi `stock_movements` secara manual kecuali akan backfill ulang; koleksi ini turunan dan aman dibangun ulang.
+
+## 6. Monitoring pasca-rilis
 
 - **Rekonsiliasi**: `deltaKg` harus 0; selisih baru = insiden.
-- **Receipt idempotensi**: retry tidak menambah saldo / tidak membuat dokumen baru.
-- **OEE**: tidak ada regresi perhitungan.
-- **Performa**: loading Admin Portal dan on-hand tidak naik signifikan.
-- **Kuota**: pantau pause quota guard dan kegagalan indeks bulanan (tidak memblokir transaksi, tapi perlu backfill ulang indeks).
+- **Idempotensi**: retry transaksi tidak menambah saldo (kunci `idempotencyKey`).
+- **Kuota**: indeks ditulis per batch 400; kegagalan indeks tidak memblokir transaksi, tetapi perlu backfill ulang.
+- **Performa**: pemuatan indeks = 1 dokumen meta + N halaman; pantau bila movement melewati puluhan ribu (pertimbangkan job terjadwal).
 
-## 5. Hardening backlog (post Sprint 6)
+## 7. Backlog
 
-- E2E UI penuh dengan Firebase emulator (auth + bootstrap + rules).
-- Migrasi indeks movement ke job terjadwal bila volume besar.
-- Hapus derivasi lama setelah 2 sprint parity tanpa insiden (sesuai RPD 4.6/6).
+- Pindahkan backfill ke Cloud Function terjadwal bila volume movement besar.
+- Hapus `calculateStockBalancesFromWindow` setelah 2 sprint parity tanpa insiden.
+- Tambahkan E2E Firebase emulator untuk auth + bootstrap + rules indeks.

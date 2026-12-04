@@ -13,8 +13,9 @@ import {
 } from '../utils/firebaseSync';
 import { getBrowserOnlineStatus, isNetworkOrOfflineError } from '../utils/offlineQueue';
 import { backfillLedgerFromState, movementMonthKey } from '../utils/stockLedgerBackfill';
+import { recordIndexedMovements } from '../utils/stockMovementIndexStore';
 
-/** Indeks movement per bulan: /workspaces/{ws}/movements/{YYYYMM}/{movementId}. */
+/** Indeks movement: /workspaces/{ws}/stock_movements/{YYYYMM}_{movementId}. */
 
 const BATCH_SIZE = 400;
 
@@ -46,6 +47,18 @@ export function buildMonthlyMovementDoc(movement: StockMovement): MonthlyMovemen
   };
 }
 
+/**
+ * id dokumen indeks: `{YYYYMM}_{movementId}` pada koleksi datar
+ * `/workspaces/{ws}/stock_movements/{docId}`.
+ *
+ * Koleksi datar dipakai karena path bertingkat `movements/{month}/{id}`
+ * menghasilkan 5 segmen — bukan referensi dokumen yang valid, sehingga
+ * seluruh penulisan indeks dulu gagal tanpa suara.
+ */
+export function stockMovementDocId(monthKey: string, movementId: string): string {
+  return `${monthKey}_${movementId}`.replace(/[^a-zA-Z0-9_\-]/g, '_').slice(0, 200);
+}
+
 export function groupMovementsByMonth(movements: StockMovement[]): Map<string, StockMovement[]> {
   const grouped = new Map<string, StockMovement[]>();
   movements.forEach(movement => {
@@ -67,29 +80,34 @@ export function collectPayloadMovements(payload: Record<string, unknown>): Stock
   );
 }
 
-/** Indeks movements/{YYYYMM} bersifat turunan; gagal indeks tidak memblokir transaksi. */
+/** Indeks movement bersifat turunan; gagal indeks tidak memblokir transaksi. */
 export function indexTransactionMovements(
   workspaceId: string,
   payload: Record<string, unknown>
 ): void {
   const movements = collectPayloadMovements(payload);
   if (movements.length === 0) return;
+  // Perbarui saldo lokal segera agar UI tidak menunggu round-trip Firestore.
+  recordIndexedMovements(movements);
   void persistMonthlyMovements(workspaceId, movements).catch(() => undefined);
 }
 
 /**
  * Movement utama tetap berada di payload transaksi (sumber kebenaran).
- * Sub-collection ini hanya indeks turunan: aman dilewati saat offline karena
+ * Koleksi ini hanya indeks turunan: aman dilewati saat offline karena
  * bisa dibangun ulang dari backfill.
  */
 export async function persistMonthlyMovements(
   workspaceId: string,
   movements: StockMovement[]
 ): Promise<PersistMovementsResult> {
-  const grouped = groupMovementsByMonth(movements);
+  // Rules menolak qtyKgSigned == 0; satu dokumen invalid menggagalkan seluruh
+  // batch, jadi movement nol disaring di sini.
+  const writable = movements.filter(movement => Number(movement.qtyKgSigned) !== 0);
+  const grouped = groupMovementsByMonth(writable);
   const empty: PersistMovementsResult = { saved: 0, skipped: movements.length, months: [] };
   if (
-    movements.length === 0 ||
+    writable.length === 0 ||
     !auth.currentUser ||
     !getBrowserOnlineStatus() ||
     isCloudWritePaused()
@@ -107,7 +125,9 @@ export async function persistMonthlyMovements(
         const chunk = bucket.slice(i, i + BATCH_SIZE);
         const batch = writeBatch(db);
         chunk.forEach(movement => {
-          const ref = doc(db, 'workspaces', workspaceId, 'movements', monthKey, movementDocId(movement));
+          const movementMonth = movementMonthKey(movement.occurredAt);
+          const docId = stockMovementDocId(movementMonth, movementDocId(movement));
+          const ref = doc(db, 'workspaces', workspaceId, 'stock_movements', docId);
           batch.set(ref, { ...buildMonthlyMovementDoc(movement), writtenAt: serverTimestamp() });
         });
         await runFirestoreWriteWithGuard(() => batch.commit());
@@ -127,7 +147,7 @@ export async function persistMonthlyMovements(
     handleFirestoreError(
       error,
       OperationType.WRITE,
-      `workspaces/${workspaceId}/movements`
+      `workspaces/${workspaceId}/stock_movements`
     );
     return { saved, skipped: movements.length - saved, months };
   }

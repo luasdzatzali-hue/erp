@@ -203,7 +203,7 @@ export function backfillLedgerFromState(
   };
 }
 
-/** Kunci bulan untuk sub-collection `movements/{YYYYMM}/{movementId}`. */
+/** Kunci bulan untuk indeks `stock_movements/{YYYYMM}_{movementId}`. */
 export function movementMonthKey(occurredAt: string): string {
   return normalizeDate(occurredAt).slice(0, 7).replace('-', '');
 }

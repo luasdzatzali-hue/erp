@@ -3,7 +3,7 @@ import { AppState, WipBatchMaterialItem, WipProductionBatch } from '../types';
 import { QrScanFeedbackState, SuggestedWipsFromScanState } from '../components/views/pemakaian/utils';
 import { buildConfiguredMaterials, buildShiftStats } from '../utils/pemakaianConfig';
 import { getCurrentShift } from '../utils/shifts';
-import { calculateStockBalances } from '../utils/storage';
+import { useStockBalances } from './useStockBalances';
 
 interface UsePemakaianSelectionParams {
   state: AppState;
@@ -41,7 +41,7 @@ export const usePemakaianSelection = ({ state }: UsePemakaianSelectionParams) =>
   const pendingAutoVerifyRef = useRef<{ materialId: string; lotNumber?: string } | null>(null);
 
   const currentLiveShift = getCurrentShift(new Date(currentTime));
-  const stockBalances = useMemo(() => calculateStockBalances(state), [state]);
+  const stockBalances = useStockBalances(state);
 
   const linkedWips = state.master.skuWips.filter(sw => sw.skuId === skuId).map(sw => sw.wipId);
   const availableWips =
